@@ -114,7 +114,8 @@ def revisar_liga(liga, rango):
     lesiones = len(futbol("/injuries", {"league": identificador, "season": anio}))
     xg = None
     if terminados:
-        ultimo = max(terminados, key=lambda p: p["fixture"]["date"])
+        regulares = [p for p in terminados if p["league"]["round"].startswith("Regular Season")]
+        ultimo = max(regulares or terminados, key=lambda p: p["fixture"]["date"])
         equipos = futbol("/fixtures/statistics", {"fixture": ultimo["fixture"]["id"]})
         xg = any(
             dato["type"] == "expected_goals" and dato["value"] is not None
