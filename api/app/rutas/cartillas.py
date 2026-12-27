@@ -126,7 +126,9 @@ def _analisis(db, cartilla):
     casa = casa_de(db, cartilla["bookmaker_id"])
     ajustes = leer_ajustes(db, cartilla["user_id"])
     filas = analisis.selecciones_de(db, cartilla["id"])
-    return analisis.analizar(filas, casa, ajustes["valor_minimo"])
+    partidos = {fila["match_id"] for fila in filas if fila["match_id"]}
+    referencias = {partido: analisis.referencia_de(db, partido)[0] for partido in partidos}
+    return analisis.analizar(filas, casa, ajustes["valor_minimo"], referencias)
 
 
 @rutas.get("/slips")

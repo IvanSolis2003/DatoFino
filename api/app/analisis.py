@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from calculos import cuotas
+from calculos import cuotas, mercado
 from calculos.combinadas import Seleccion, resumir
 
 RESULTADOS_POR_MERCADO = {
@@ -45,6 +45,29 @@ class SeleccionCartilla(Seleccion):
 
 def selecciones_de(db, cartilla_id):
     return db.execute(CONSULTA_SELECCIONES, [cartilla_id]).fetchall()
+
+
+def referencia_de(db, partido_id):
+    filas = db.execute(
+        """SELECT fuente, mercado, resultado, linea, cuota, capturado_en FROM market_odds
+           WHERE match_id = %(id)s
+             AND capturado_en = (SELECT max(capturado_en) FROM market_odds WHERE match_id = %(id)s)""",
+        {"id": partido_id},
+    ).fetchall()
+    return mercado.referencia(filas), filas[0]["capturado_en"] if filas else None
+
+
+def segun_mercado(fila, referencias):
+    buscada = (fila["mercado"], fila["pronostico"], fila["linea"])
+    for opcion in referencias.get(fila["match_id"], ()):
+        if (opcion["mercado"], opcion["resultado"], opcion["linea"]) == buscada:
+            return {
+                "probabilidad": opcion["probabilidad"],
+                "cuota_justa": opcion["cuota_justa"],
+                "casas": opcion["casas"],
+                "valor": cuotas.valor(opcion["probabilidad"], fila["cuota"]),
+            }
+    return None
 
 
 def clave_partido(fila):
@@ -97,7 +120,7 @@ def combinada(filas):
     }, None
 
 
-def analizar(filas, casa, valor_minimo):
+def analizar(filas, casa, valor_minimo, referencias):
     selecciones = []
     for fila in filas:
         probabilidad = fila["probabilidad"]
@@ -108,12 +131,17 @@ def analizar(filas, casa, valor_minimo):
             "valor": valor,
             "conclusion": conclusion(valor, valor_minimo),
             "aviso": PIERDE if valor is not None and valor < 1 else None,
+            "referencia": segun_mercado(fila, referencias),
         })
     total, motivo = combinada(filas)
+    total_mercado, _ = combinada(
+        [{**s, "probabilidad": s["referencia"] and s["referencia"]["probabilidad"]} for s in selecciones]
+    )
     return {
         "advertencia": NO_AUTORIZADA if casa["autorizada_cl"] == "no" else None,
         "selecciones": selecciones,
         "margenes": margenes(filas),
         "combinada": total,
         "combinada_motivo": motivo,
+        "combinada_mercado": total_mercado,
     }
