@@ -12,6 +12,7 @@ from psycopg.conninfo import make_conninfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from app import seguridad
 from app.main import app
 from ingesta import cuotas, resultados
 from lectura import vision
@@ -31,6 +32,7 @@ class ApiConBase(unittest.TestCase):
         self.url = make_conninfo(self.original, dbname=self.base)
         os.environ.update(DATABASE_URL=self.url, ADMIN_EMAIL=ADMIN, APP_SECRET="x" * 32)
         migrar(self.url)
+        seguridad.intentos.clear()
         self.cliente = TestClient(app)
         self.cliente.__enter__()
         self.usar(self.cliente.post("/register", json={"email": ADMIN, "clave": CLAVE}).json()["token"])
@@ -113,6 +115,23 @@ class Acceso(ApiConBase):
 
 
 class Cuentas(ApiConBase):
+    def test_bloquea_tras_varios_intentos_fallidos(self):
+        with patch.object(seguridad, "ESPERA_CLAVE_INCORRECTA", 0):
+            for _ in range(5):
+                self.pedir("POST", "/login", 401, email=ADMIN, clave="otra-clave-mala")
+            self.pedir("POST", "/login", 429, email=f" {ADMIN.upper()}", clave=CLAVE)
+            self.pedir("POST", "/login", 401, email=OTRO, clave=CLAVE)
+            despues = seguridad.time.monotonic() + seguridad.VENTANA_INTENTOS + 1
+            with patch.object(seguridad.time, "monotonic", return_value=despues):
+                self.pedir("POST", "/login", 200, email=ADMIN, clave=CLAVE)
+
+    def test_un_ingreso_correcto_reinicia_la_cuenta(self):
+        with patch.object(seguridad, "ESPERA_CLAVE_INCORRECTA", 0):
+            for _ in range(2):
+                for _ in range(4):
+                    self.pedir("POST", "/login", 401, email=ADMIN, clave="otra-clave-mala")
+                self.pedir("POST", "/login", 200, email=ADMIN, clave=CLAVE)
+
     def test_el_admin_crea_su_clave_una_sola_vez(self):
         self.assertEqual(self.pedir("GET", "/estado", 200), {"sin_administrador": False})
         self.assertEqual(self.pedir("GET", "/me", 200)["rol"], "admin")

@@ -48,6 +48,8 @@ docker compose exec db psql -U datofino -d datofino -c "UPDATE users SET clave_h
 
 Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.env` y entrar a `http://IP-DEL-EQUIPO:3000`. La conexión no va cifrada: usarlo solo en una red de confianza.
 
+Tras 5 intentos fallidos con un mismo correo, el ingreso de ese correo se bloquea 15 minutos. Reiniciar la API (`docker compose restart api`) borra la cuenta de intentos.
+
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano o desde capturas, si hay `VISION_API_KEY`.
 - El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
