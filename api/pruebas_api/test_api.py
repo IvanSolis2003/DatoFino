@@ -12,6 +12,7 @@ from psycopg.conninfo import make_conninfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.main import app
+from ingesta import cuotas
 from migrar import migrar
 
 CLAVE = "clave-ficticia"
@@ -285,6 +286,61 @@ class ApuestasYFreno(ApiConBase):
         self.pedir("PATCH", "/settings", 200, presupuesto_mensual=5000)
         self.pedir("POST", "/bets", 201, slip_id=cartilla["id"], monto=9000)
         self.assertEqual(self.pedir("GET", "/settings", 200)["presupuesto_restante"], 5000)
+
+
+def evento_ficticio(dias=3, identificador="evento-ficticio"):
+    precios = [
+        {"name": "Local Ficticio", "price": 2.0},
+        {"name": "Visita Ficticia", "price": 4.0},
+        {"name": "Draw", "price": 4.0},
+    ]
+    goles = [{"name": "Over", "price": 1.9, "point": 2.5}, {"name": "Under", "price": 1.9, "point": 2.5}]
+    mercados = [{"key": "h2h", "outcomes": precios}, {"key": "totals", "outcomes": goles}]
+    return {
+        "id": identificador,
+        "commence_time": (datetime.now(timezone.utc) + timedelta(days=dias)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "home_team": "Local Ficticio",
+        "away_team": "Visita Ficticia",
+        "bookmakers": [{"key": f"casa-{n}", "markets": mercados} for n in range(3)],
+    }
+
+
+def fuente_ficticia(*eventos):
+    def consultar(ruta, **parametros):
+        if ruta == "/sports":
+            return [{"key": "soccer_spain_la_liga", "active": True}, {"key": "soccer_epl", "active": False}], None
+        return list(eventos), "400"
+
+    return consultar
+
+
+class Cuotas(ApiConBase):
+    def test_trae_proximos_partidos_con_referencia_del_mercado(self):
+        fuente = fuente_ficticia(evento_ficticio(), evento_ficticio(-1, "ya-empezado"))
+        cuotas.actualizar(consultar=fuente)
+        cuotas.actualizar(consultar=fuente)
+        [partido] = self.pedir("GET", "/matches", 200)
+        self.assertEqual((partido["pais"], partido["competicion"]), ("España", "La Liga"))
+        ficha = self.pedir("POST", f"/matches/{partido['id']}/analyze", 200)
+        local = next(r for r in ficha["referencia"] if r["resultado"] == "local")
+        self.assertEqual((local["casas"], local["mejor_cuota"]), (3, 2.0))
+        self.assertAlmostEqual(local["probabilidad"], 0.5)
+        self.assertEqual({r["mercado"] for r in ficha["referencia"]}, {"ganador", "total_goles"})
+        self.assertEqual(ficha["mensaje"], "No hay datos suficientes")
+        self.assertEqual(ficha["probabilidades"], [])
+
+    def test_partido_cargado_a_mano_no_se_duplica(self):
+        evento = evento_ficticio()
+        self.pedir(
+            "POST", "/matches", 201,
+            local=evento["home_team"], visita=evento["away_team"], fecha=evento["commence_time"],
+        )
+        cuotas.actualizar(consultar=fuente_ficticia(evento))
+        self.assertEqual(len(self.pedir("GET", "/matches", 200)), 1)
+
+    def test_partido_sin_cuotas(self):
+        ficha = self.pedir("POST", f"/matches/{self.partido(1)}/analyze", 200)
+        self.assertEqual((ficha["referencia"], ficha["referencia_capturada_en"]), ([], None))
 
 
 if __name__ == "__main__":

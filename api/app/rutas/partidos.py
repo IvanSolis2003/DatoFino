@@ -3,6 +3,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 
 from app.analisis import SIN_DATOS
 from app.db import DatoInvalido, buscar, conectar
+from calculos import mercado
 
 rutas = APIRouter()
 
@@ -34,12 +35,13 @@ def listar(q: str = ""):
     with conectar() as db:
         return db.execute(
             CONSULTA_PARTIDOS
-            + " WHERE l.nombre ILIKE %(q)s OR v.nombre ILIKE %(q)s ORDER BY m.fecha DESC LIMIT 50",
+            + """ WHERE l.nombre ILIKE %(q)s OR v.nombre ILIKE %(q)s
+                ORDER BY m.fecha < now(), abs(extract(epoch FROM m.fecha - now())) LIMIT 100""",
             {"q": f"%{q}%"},
         ).fetchall()
 
 
-def _equipo(db, nombre):
+def guardar_equipo(db, nombre):
     return db.execute(
         """INSERT INTO competitors (nombre) VALUES (%s)
            ON CONFLICT (deporte, nombre) DO UPDATE SET nombre = excluded.nombre
@@ -56,7 +58,12 @@ def crear(partido: Partido):
         fila = db.execute(
             """INSERT INTO matches (competition_id, local_id, visita_id, fecha)
                VALUES (%s, %s, %s, %s) RETURNING id""",
-            [partido.competition_id, _equipo(db, partido.local), _equipo(db, partido.visita), partido.fecha],
+            [
+                partido.competition_id,
+                guardar_equipo(db, partido.local),
+                guardar_equipo(db, partido.visita),
+                partido.fecha,
+            ],
         ).fetchone()
         return buscar(db, CONSULTA_PARTIDOS + " WHERE m.id = %s", [fila["id"]], "Partido no encontrado")
 
@@ -74,8 +81,16 @@ def analizar(partido_id: int):
                ORDER BY p.mercado, p.linea, p.resultado, p.creado_en DESC, p.id DESC""",
             [partido_id],
         ).fetchall()
+        cuotas = db.execute(
+            """SELECT fuente, mercado, resultado, linea, cuota, capturado_en FROM market_odds
+               WHERE match_id = %(id)s
+                 AND capturado_en = (SELECT max(capturado_en) FROM market_odds WHERE match_id = %(id)s)""",
+            {"id": partido_id},
+        ).fetchall()
     return {
         "partido": partido,
         "probabilidades": probabilidades,
         "mensaje": None if probabilidades else SIN_DATOS,
+        "referencia": mercado.referencia(cuotas),
+        "referencia_capturada_en": cuotas[0]["capturado_en"] if cuotas else None,
     }
