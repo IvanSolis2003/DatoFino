@@ -4,6 +4,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import psycopg
 from fastapi.testclient import TestClient
@@ -360,6 +361,29 @@ class Cuotas(ApiConBase):
         analisis = self.pedir("POST", f"/slips/{otra['id']}/analyze", 200)
         self.assertIsNone(analisis["selecciones"][1]["referencia"])
         self.assertIsNone(analisis["combinada_mercado"])
+
+    def test_boton_actualiza_una_vez_por_hora(self):
+        self.assertIsNone(self.pedir("GET", "/odds", 200)["actualizado_en"])
+        fuente = fuente_ficticia(evento_ficticio())
+        with patch.dict(os.environ, ODDS_API_KEY="clave-ficticia"), patch.object(cuotas, "pedir_a_odds", fuente):
+            resultado = self.pedir("POST", "/odds/refresh", 200)
+            self.assertEqual(resultado, {"partidos": 1, "creditos_restantes": 400})
+            self.assertIsNotNone(self.pedir("GET", "/odds", 200)["actualizado_en"])
+            self.pedir("POST", "/odds/refresh", 409)
+
+    def test_solo_el_administrador_actualiza(self):
+        self.aprobar_otro()
+        self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
+        self.pedir("POST", "/odds/refresh", 403)
+        self.pedir("GET", "/odds", 200)
+
+    def test_sin_clave_o_sin_respuesta(self):
+        with patch.dict(os.environ, ODDS_API_KEY=""):
+            self.pedir("POST", "/odds/refresh", 503)
+        falla = patch.object(cuotas, "pedir_a_odds", side_effect=cuotas.SinRespuesta("/sports: sin conexión"))
+        with patch.dict(os.environ, ODDS_API_KEY="clave-ficticia"), falla:
+            self.pedir("POST", "/odds/refresh", 502)
+            self.pedir("POST", "/odds/refresh", 502)
 
     def test_partido_sin_cuotas(self):
         ficha = self.pedir("POST", f"/matches/{self.partido(1)}/analyze", 200)

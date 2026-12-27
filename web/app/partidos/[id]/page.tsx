@@ -82,8 +82,8 @@ export default function FichaPartido() {
             ))}
           </dl>
           <p className="suave">
-            Promedio de las casas sin su margen, tomado el {fecha(referencia_capturada_en)}. No es un pronóstico del
-            modelo. Una cuota menor que la justa pierde a la larga según el mercado.
+            Promedio de las casas sin su margen. No es un pronóstico del modelo. Una cuota menor que la justa pierde a
+            la larga según el mercado. Tomado el {fecha(referencia_capturada_en)}
           </p>
         </section>
       )}

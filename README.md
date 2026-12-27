@@ -54,7 +54,7 @@ Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.e
 
 ## Partidos y cuotas del mercado
 
-Con `ODDS_API_KEY` en `.env` y la aplicación levantada, traer los próximos partidos y sus cuotas:
+Con `ODDS_API_KEY` en `.env` y la aplicación levantada, el administrador los trae con el botón **Actualizar cuotas** de la pantalla Partidos, una vez por hora como máximo. También se puede desde la terminal:
 
 ```powershell
 docker compose exec api python -m ingesta.cuotas
