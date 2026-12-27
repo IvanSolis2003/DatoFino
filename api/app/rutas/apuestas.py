@@ -1,13 +1,14 @@
 from math import prod
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import analisis
 from app.db import DatoInvalido, buscar, conectar
 from app.rutas.ajustes import leer_ajustes
 from app.rutas.cartillas import cartilla_de, casa_de, exigir_confirmada
+from app.seguridad import exigir_sesion
 from calculos import cuotas
 
 rutas = APIRouter()
@@ -40,16 +41,20 @@ def _con_selecciones(db, apuesta):
 
 
 @rutas.get("/bets")
-def listar():
+def listar(usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        apuestas = db.execute("SELECT * FROM bets ORDER BY creado_en DESC, id DESC").fetchall()
+        apuestas = db.execute(
+            """SELECT b.* FROM bets b JOIN slips s ON s.id = b.slip_id
+               WHERE s.user_id = %s ORDER BY b.creado_en DESC, b.id DESC""",
+            [usuario["id"]],
+        ).fetchall()
         return [_con_selecciones(db, apuesta) for apuesta in apuestas]
 
 
 @rutas.post("/bets", status_code=201)
-def crear(nueva: ApuestaNueva):
+def crear(nueva: ApuestaNueva, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        cartilla = cartilla_de(db, nueva.slip_id, bloquear=True)
+        cartilla = cartilla_de(db, nueva.slip_id, usuario["id"], bloquear=True)
         exigir_confirmada(cartilla)
         casa = casa_de(db, cartilla["bookmaker_id"])
         filas = analisis.selecciones_de(db, cartilla["id"])
@@ -63,7 +68,7 @@ def crear(nueva: ApuestaNueva):
             raise DatoInvalido("La apuesta no tiene selecciones")
         if len({analisis.clave_partido(f) for f in elegidas}) != len(elegidas):
             raise DatoInvalido("No se permiten dos selecciones del mismo partido")
-        tipo = nueva.tipo or ("papel" if leer_ajustes(db)["modo_papel"] else "real")
+        tipo = nueva.tipo or ("papel" if leer_ajustes(db, usuario["id"])["modo_papel"] else "real")
         apuesta = db.execute(
             """INSERT INTO bets (slip_id, tipo, monto, moneda, cuota_tomada)
                VALUES (%s, %s, %s, %s, %s) RETURNING *""",
@@ -92,10 +97,16 @@ def _ganancia(apuesta, resultado, tope):
 
 
 @rutas.patch("/bets/{apuesta_id}")
-def cerrar(apuesta_id: int, cierre: Cierre):
+def cerrar(apuesta_id: int, cierre: Cierre, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        apuesta = buscar(db, "SELECT * FROM bets WHERE id = %s FOR UPDATE", [apuesta_id], "Apuesta no encontrada")
-        casa = casa_de(db, cartilla_de(db, apuesta["slip_id"])["bookmaker_id"])
+        apuesta = buscar(
+            db,
+            """SELECT b.* FROM bets b JOIN slips s ON s.id = b.slip_id
+               WHERE b.id = %s AND s.user_id = %s FOR UPDATE OF b""",
+            [apuesta_id, usuario["id"]],
+            "Apuesta no encontrada",
+        )
+        casa = casa_de(db, cartilla_de(db, apuesta["slip_id"], usuario["id"])["bookmaker_id"])
         resultado = cierre.resultado or apuesta["resultado"]
         apuesta = db.execute(
             """UPDATE bets SET

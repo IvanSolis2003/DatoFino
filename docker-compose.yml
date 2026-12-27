@@ -22,7 +22,7 @@ services:
     environment:
       DATABASE_URL: postgresql://datofino@db:5432/datofino
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      APP_PASSWORD: ${APP_PASSWORD:?Falta APP_PASSWORD en .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Falta ADMIN_EMAIL en .env}
       APP_SECRET: ${APP_SECRET:?Falta APP_SECRET en .env}
     ports:
       - "127.0.0.1:8000:8000"

@@ -1,9 +1,10 @@
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.db import conectar
+from app.seguridad import exigir_admin
 
 rutas = APIRouter()
 
@@ -26,7 +27,7 @@ def listar():
         return db.execute("SELECT * FROM bookmakers ORDER BY nombre").fetchall()
 
 
-@rutas.post("/bookmakers", status_code=201)
+@rutas.post("/bookmakers", status_code=201, dependencies=[Depends(exigir_admin)])
 def crear(casa: Casa):
     with conectar() as db:
         return db.execute(

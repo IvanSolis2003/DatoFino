@@ -15,6 +15,8 @@ from app.main import app
 from migrar import migrar
 
 CLAVE = "clave-ficticia"
+ADMIN = "admin@ficticio.test"
+OTRO = "otro@ficticio.test"
 
 
 class ApiConBase(unittest.TestCase):
@@ -24,18 +26,26 @@ class ApiConBase(unittest.TestCase):
         with psycopg.connect(self.original, autocommit=True) as db:
             db.execute(f"CREATE DATABASE {self.base}")
         self.url = make_conninfo(self.original, dbname=self.base)
-        os.environ.update(DATABASE_URL=self.url, APP_PASSWORD=CLAVE, APP_SECRET="x" * 32)
+        os.environ.update(DATABASE_URL=self.url, ADMIN_EMAIL=ADMIN, APP_SECRET="x" * 32)
         migrar(self.url)
         self.cliente = TestClient(app)
         self.cliente.__enter__()
-        token = self.cliente.post("/login", json={"clave": CLAVE}).json()["token"]
-        self.cliente.headers["Authorization"] = f"Bearer {token}"
+        self.usar(self.cliente.post("/register", json={"email": ADMIN, "clave": CLAVE}).json()["token"])
 
     def tearDown(self):
         self.cliente.__exit__(None, None, None)
         os.environ["DATABASE_URL"] = self.original
         with psycopg.connect(self.original, autocommit=True) as db:
             db.execute(f"DROP DATABASE {self.base} WITH (FORCE)")
+
+    def usar(self, token):
+        self.cliente.headers["Authorization"] = f"Bearer {token}"
+
+    def aprobar_otro(self):
+        self.pedir("POST", "/register", 201, email=OTRO, clave=CLAVE)
+        usuario = next(u for u in self.pedir("GET", "/users", 200) if u["email"] == OTRO)
+        self.pedir("PATCH", f"/users/{usuario['id']}", 200, estado="aprobado")
+        return usuario["id"]
 
     def pedir(self, metodo, ruta, codigo, **datos):
         respuesta = self.cliente.request(metodo, ruta, json=datos or None)
@@ -92,10 +102,67 @@ class Acceso(ApiConBase):
         self.pedir("GET", "/health", 200)
 
     def test_rechaza_clave_y_token_malos(self):
-        self.pedir("POST", "/login", 401, clave="otra")
-        for token in ("basura", "9999999999.abc", "1.abc"):
-            self.cliente.headers["Authorization"] = f"Bearer {token}"
+        self.pedir("POST", "/login", 401, email=ADMIN, clave="otra-clave-mala")
+        self.pedir("POST", "/login", 401, email="nadie@ficticio.test", clave=CLAVE)
+        for token in ("basura", "9999999999.abc", "1.abc", "1.9999999999.abc", "99999999999999.9999999999.abc"):
+            self.usar(token)
             self.pedir("GET", "/bookmakers", 401)
+
+
+class Cuentas(ApiConBase):
+    def test_el_admin_crea_su_clave_una_sola_vez(self):
+        self.assertEqual(self.pedir("GET", "/estado", 200), {"sin_administrador": False})
+        self.assertEqual(self.pedir("GET", "/me", 200)["rol"], "admin")
+        self.pedir("POST", "/register", 409, email=ADMIN.upper(), clave="otra-clave-larga")
+        self.pedir("POST", "/login", 200, email=f"  {ADMIN.upper()} ", clave=CLAVE)
+
+    def test_registro_queda_pendiente_hasta_aprobar(self):
+        admin = self.cliente.headers["Authorization"]
+        respuesta = self.pedir("POST", "/register", 201, email=OTRO, clave=CLAVE)
+        self.assertEqual(respuesta, {"estado": "pendiente", "token": None})
+        self.assertIn("aprobación", self.pedir("POST", "/login", 403, email=OTRO, clave=CLAVE)["detail"])
+        self.pedir("POST", "/login", 401, email=OTRO, clave="otra-clave-mala")
+        self.pedir("POST", "/register", 409, email=OTRO, clave=CLAVE)
+        usuario = next(u for u in self.pedir("GET", "/users", 200) if u["email"] == OTRO)
+        self.assertNotIn("clave_hash", usuario)
+        self.pedir("PATCH", f"/users/{usuario['id']}", 200, estado="aprobado")
+        self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
+        self.pedir("GET", "/bookmakers", 200)
+        self.pedir("GET", "/users", 403)
+        self.pedir("POST", "/bookmakers", 403, nombre="Ficticia", pais="Chile", moneda="CLP", formato_cuota="decimal")
+        token_del_otro = self.cliente.headers["Authorization"]
+        self.cliente.headers["Authorization"] = admin
+        self.pedir("PATCH", f"/users/{usuario['id']}", 200, estado="rechazado")
+        self.cliente.headers["Authorization"] = token_del_otro
+        self.pedir("GET", "/bookmakers", 401)
+
+    def test_rechaza_registros_invalidos_y_cambiarse_a_si_mismo(self):
+        self.pedir("POST", "/register", 422, email="sin-arroba", clave=CLAVE)
+        self.pedir("POST", "/register", 422, email=OTRO, clave="corta")
+        yo = self.pedir("GET", "/me", 200)["id"]
+        self.pedir("PATCH", f"/users/{yo}", 409, estado="rechazado")
+        self.pedir("PATCH", "/users/999", 404, estado="aprobado")
+
+    def test_cada_usuario_ve_solo_lo_suyo(self):
+        cartilla = self.lista_de_dos()
+        apuesta = self.pedir("POST", "/bets", 201, slip_id=cartilla["id"], monto=1000, tipo="real")
+        self.pedir("PATCH", "/settings", 200, presupuesto_mensual=5000)
+        self.aprobar_otro()
+        self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
+        self.assertEqual(self.pedir("GET", "/slips", 200), [])
+        self.assertEqual(self.pedir("GET", "/bets", 200), [])
+        self.assertEqual(self.pedir("GET", "/metrics", 200)["real"]["apuestas"], 0)
+        self.assertIsNone(self.pedir("GET", "/settings", 200)["presupuesto_mensual"])
+        for metodo, ruta, datos in (
+            ("GET", f"/slips/{cartilla['id']}", {}),
+            ("PATCH", f"/slips/{cartilla['id']}", {"confirmar": True}),
+            ("POST", f"/slips/{cartilla['id']}/analyze", {}),
+            ("POST", f"/slips/{cartilla['id']}/recommend", {"monto": 1000}),
+            ("POST", "/bets", {"slip_id": cartilla["id"], "monto": 1000}),
+            ("PATCH", f"/bets/{apuesta['id']}", {"resultado": "ganada"}),
+        ):
+            self.pedir(metodo, ruta, 404, **datos)
+        self.assertEqual(self.pedir("PATCH", "/settings", 200, presupuesto_mensual=100)["presupuesto_restante"], 100)
 
 
 class CasasYPartidos(ApiConBase):

@@ -4,9 +4,10 @@ import { useRouter } from "next/navigation";
 import { FormEvent } from "react";
 
 import { Aviso } from "@/components/Aviso";
+import { Usuarios } from "@/components/Usuarios";
 import { pedir } from "@/lib/api";
 import { aNumero, dinero } from "@/lib/formato";
-import type { Ajustes, Casa } from "@/lib/tipos";
+import type { Ajustes, Casa, Usuario } from "@/lib/tipos";
 import { useAccion } from "@/lib/useAccion";
 import { useCarga } from "@/lib/useCarga";
 
@@ -16,6 +17,8 @@ export default function Configuracion() {
   const router = useRouter();
   const ajustes = useCarga<Ajustes>("settings");
   const casas = useCarga<Casa[]>("bookmakers");
+  const { datos: yo } = useCarga<Usuario>("me");
+  const admin = yo?.rol === "admin";
   const { error, ocupado, ejecutar } = useAccion();
 
   function guardar(evento: FormEvent<HTMLFormElement>) {
@@ -62,6 +65,7 @@ export default function Configuracion() {
   return (
     <>
       <h1>Ajustes</h1>
+      {yo && <p className="suave">{yo.email}</p>}
       <Aviso texto={ajustes.error ?? casas.error ?? error} />
       {ajustes.datos && (
         <form className="tarjeta" onSubmit={guardar} key={JSON.stringify(ajustes.datos)}>
@@ -97,7 +101,9 @@ export default function Configuracion() {
           </button>
         </form>
       )}
+      {yo && admin && <Usuarios propio={yo.id} />}
       <h2>Casas</h2>
+      {casas.datos?.length === 0 && !admin && <p className="suave">El administrador todavía no agrega casas.</p>}
       {casas.datos?.map((c) => (
         <div key={c.id} className="tarjeta">
           <strong>{c.nombre}</strong>
@@ -108,48 +114,50 @@ export default function Configuracion() {
           </span>
         </div>
       ))}
-      <form className="tarjeta" onSubmit={agregar}>
-        <h2>Agregar casa</h2>
-        <label>
-          Nombre
-          <input name="nombre" required />
-        </label>
-        <label>
-          País
-          <input name="pais" required />
-        </label>
-        <label>
-          Moneda
-          <input name="moneda" required defaultValue="CLP" />
-        </label>
-        <label>
-          Formato de cuota
-          <select name="formato" defaultValue="decimal">
-            <option value="decimal">Decimal</option>
-            <option value="americana">Americana</option>
-            <option value="fraccionaria">Fraccionaria</option>
-          </select>
-        </label>
-        <label>
-          Mínimo de selecciones
-          <input name="minimo" type="number" min={1} defaultValue={1} required />
-        </label>
-        <label>
-          ¿Autorizada en Chile?
-          <select name="autorizada" defaultValue="sin_confirmar">
-            <option value="sin_confirmar">Sin confirmar</option>
-            <option value="si">Sí</option>
-            <option value="no">No</option>
-          </select>
-        </label>
-        <label>
-          Tope de premio (opcional)
-          <input name="tope" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" />
-        </label>
-        <button type="submit" disabled={ocupado}>
-          Agregar
-        </button>
-      </form>
+      {admin && (
+        <form className="tarjeta" onSubmit={agregar}>
+          <h2>Agregar casa</h2>
+          <label>
+            Nombre
+            <input name="nombre" required />
+          </label>
+          <label>
+            País
+            <input name="pais" required />
+          </label>
+          <label>
+            Moneda
+            <input name="moneda" required defaultValue="CLP" />
+          </label>
+          <label>
+            Formato de cuota
+            <select name="formato" defaultValue="decimal">
+              <option value="decimal">Decimal</option>
+              <option value="americana">Americana</option>
+              <option value="fraccionaria">Fraccionaria</option>
+            </select>
+          </label>
+          <label>
+            Mínimo de selecciones
+            <input name="minimo" type="number" min={1} defaultValue={1} required />
+          </label>
+          <label>
+            ¿Autorizada en Chile?
+            <select name="autorizada" defaultValue="sin_confirmar">
+              <option value="sin_confirmar">Sin confirmar</option>
+              <option value="si">Sí</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <label>
+            Tope de premio (opcional)
+            <input name="tope" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" />
+          </label>
+          <button type="submit" disabled={ocupado}>
+            Agregar
+          </button>
+        </form>
+      )}
       <button type="button" className="secundario" onClick={salir}>
         Cerrar sesión
       </button>

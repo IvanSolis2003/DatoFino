@@ -2,12 +2,13 @@ from dataclasses import asdict
 from math import isfinite
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
 from app import analisis
 from app.db import Conflicto, DatoInvalido, buscar, conectar
 from app.rutas.ajustes import leer_ajustes
+from app.seguridad import exigir_sesion
 from calculos import cuotas
 from calculos.recomendador import monto_sugerido, recomendar
 
@@ -92,9 +93,9 @@ def _guardar(db, cartilla_id, selecciones, formato):
         )
 
 
-def cartilla_de(db, cartilla_id, bloquear=False):
-    consulta = "SELECT * FROM slips WHERE id = %s" + (" FOR UPDATE" if bloquear else "")
-    return buscar(db, consulta, [cartilla_id], "Cartilla no encontrada")
+def cartilla_de(db, cartilla_id, usuario_id, bloquear=False):
+    consulta = "SELECT * FROM slips WHERE id = %s AND user_id = %s" + (" FOR UPDATE" if bloquear else "")
+    return buscar(db, consulta, [cartilla_id, usuario_id], "Cartilla no encontrada")
 
 
 def casa_de(db, casa_id):
@@ -106,8 +107,8 @@ def exigir_confirmada(cartilla):
         raise Conflicto("Confirma la cartilla antes de analizarla")
 
 
-def _ver(db, cartilla_id):
-    cartilla = cartilla_de(db, cartilla_id)
+def _ver(db, cartilla_id, usuario_id):
+    cartilla = cartilla_de(db, cartilla_id, usuario_id)
     selecciones = db.execute(
         """SELECT s.*, l.nombre AS local, v.nombre AS visita, m.fecha
            FROM selections s
@@ -123,40 +124,42 @@ def _ver(db, cartilla_id):
 
 def _analisis(db, cartilla):
     casa = casa_de(db, cartilla["bookmaker_id"])
-    ajustes = leer_ajustes(db)
+    ajustes = leer_ajustes(db, cartilla["user_id"])
     filas = analisis.selecciones_de(db, cartilla["id"])
     return analisis.analizar(filas, casa, ajustes["valor_minimo"])
 
 
 @rutas.get("/slips")
-def listar():
+def listar(usuario=Depends(exigir_sesion)):
     with conectar() as db:
         return db.execute(
             """SELECT c.id, c.bookmaker_id, b.nombre AS casa, c.estado, c.creado_en, count(s.id) AS selecciones
                FROM slips c
                JOIN bookmakers b ON b.id = c.bookmaker_id
                LEFT JOIN selections s ON s.slip_id = c.id
+               WHERE c.user_id = %s
                GROUP BY c.id, b.nombre
                ORDER BY c.creado_en DESC, c.id DESC
-               LIMIT 100"""
+               LIMIT 100""",
+            [usuario["id"]],
         ).fetchall()
 
 
 @rutas.post("/slips", status_code=201)
-def crear(cartilla: CartillaNueva):
+def crear(cartilla: CartillaNueva, usuario=Depends(exigir_sesion)):
     with conectar() as db:
         casa = casa_de(db, cartilla.bookmaker_id)
         fila = db.execute(
-            "INSERT INTO slips (bookmaker_id) VALUES (%s) RETURNING id", [casa["id"]]
+            "INSERT INTO slips (bookmaker_id, user_id) VALUES (%s, %s) RETURNING id", [casa["id"], usuario["id"]]
         ).fetchone()
         _guardar(db, fila["id"], cartilla.selecciones, casa["formato_cuota"])
-        return _ver(db, fila["id"])
+        return _ver(db, fila["id"], usuario["id"])
 
 
 @rutas.patch("/slips/{cartilla_id}")
-def corregir(cartilla_id: int, correccion: Correccion):
+def corregir(cartilla_id: int, correccion: Correccion, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        cartilla = cartilla_de(db, cartilla_id, bloquear=True)
+        cartilla = cartilla_de(db, cartilla_id, usuario["id"], bloquear=True)
         if db.execute("SELECT 1 FROM bets WHERE slip_id = %s", [cartilla_id]).fetchone():
             raise Conflicto("La cartilla ya tiene apuestas y no se puede modificar")
         if correccion.selecciones is not None:
@@ -166,21 +169,21 @@ def corregir(cartilla_id: int, correccion: Correccion):
         if correccion.confirmar or correccion.selecciones is not None:
             estado = "confirmada" if correccion.confirmar else "borrador"
             db.execute("UPDATE slips SET estado = %s WHERE id = %s", [estado, cartilla_id])
-        return _ver(db, cartilla_id)
+        return _ver(db, cartilla_id, usuario["id"])
 
 
 @rutas.get("/slips/{cartilla_id}")
-def ver(cartilla_id: int):
+def ver(cartilla_id: int, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        cartilla = _ver(db, cartilla_id)
+        cartilla = _ver(db, cartilla_id, usuario["id"])
         analizada = cartilla["estado"] == "confirmada"
         return {**cartilla, "analisis": _analisis(db, cartilla) if analizada else None}
 
 
 @rutas.post("/slips/{cartilla_id}/analyze")
-def analizar(cartilla_id: int):
+def analizar(cartilla_id: int, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        cartilla = cartilla_de(db, cartilla_id)
+        cartilla = cartilla_de(db, cartilla_id, usuario["id"])
         exigir_confirmada(cartilla)
         return _analisis(db, cartilla)
 
@@ -196,12 +199,12 @@ def _motivo_exclusion(fila):
 
 
 @rutas.post("/slips/{cartilla_id}/recommend")
-def proponer(cartilla_id: int, pedido: Pedido):
+def proponer(cartilla_id: int, pedido: Pedido, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        cartilla = cartilla_de(db, cartilla_id)
+        cartilla = cartilla_de(db, cartilla_id, usuario["id"])
         exigir_confirmada(cartilla)
         casa = casa_de(db, cartilla["bookmaker_id"])
-        ajustes = leer_ajustes(db)
+        ajustes = leer_ajustes(db, usuario["id"])
         filas = analisis.selecciones_de(db, cartilla_id)
     disponibles, excluidas = [], []
     for fila in filas:

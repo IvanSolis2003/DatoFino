@@ -1,6 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.db import conectar
+from app.seguridad import exigir_sesion
 from calculos import cuotas
 
 rutas = APIRouter()
@@ -22,7 +23,9 @@ def _resumen(apuestas):
 
 
 @rutas.get("/metrics")
-def ver():
+def ver(usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        apuestas = db.execute("SELECT * FROM bets").fetchall()
+        apuestas = db.execute(
+            "SELECT b.* FROM bets b JOIN slips s ON s.id = b.slip_id WHERE s.user_id = %s", [usuario["id"]]
+        ).fetchall()
     return {tipo: _resumen([a for a in apuestas if a["tipo"] == tipo]) for tipo in ("papel", "real")}

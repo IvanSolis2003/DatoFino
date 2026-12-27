@@ -1,3 +1,11 @@
+export type Usuario = {
+  id: number;
+  email: string;
+  rol: "admin" | "usuario";
+  estado: "pendiente" | "aprobado" | "rechazado";
+  creado_en: string;
+};
+
 export type Formato = "decimal" | "americana" | "fraccionaria";
 
 export type Casa = {
