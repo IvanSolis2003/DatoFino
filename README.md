@@ -77,6 +77,8 @@ En **Historial**, el administrador toca **Buscar resultados**: trae de The Odds 
 
 Quedan para cierre a mano las copas (la fuente no indica si el marcador incluye alargue), el hándicap, los mercados sin modelo, las líneas que terminan en devolución y los partidos agregados a mano.
 
+**Tus pronósticos**, en la misma pantalla, compara tus aciertos con los que esperaba el mercado. Cuenta una vez cada selección de un análisis confirmado que se guardó antes de empezar el partido y que ya tiene resultado.
+
 ## Lectura de capturas
 
 Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.

@@ -149,7 +149,14 @@ export type Metricas = Record<
     retorno: number | null;
     clv_promedio: number | null;
   }
->;
+> & {
+  pronosticos: {
+    resueltos: number;
+    acertados: number;
+    esperados: number | null;
+    calibracion: { desde: number; casos: number; predicha: number; observada: number }[];
+  };
+};
 
 export type Ajustes = {
   presupuesto_mensual: number | null;

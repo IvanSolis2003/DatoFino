@@ -46,3 +46,24 @@ def calibracion(casos, tramos=10):
         }
         for tramo, pares in sorted(grupos.items())
     ]
+
+
+def seguimiento(casos):
+    resumen = {
+        "resueltos": len(casos),
+        "acertados": sum(ocurrio for _, ocurrio in casos),
+        "esperados": None,
+        "brier": None,
+        "perdida_logaritmica": None,
+        "calibracion": [],
+    }
+    if not casos:
+        return resumen
+    binarios = [([p, 1 - p], 0 if ocurrio else 1) for p, ocurrio in casos]
+    return {
+        **resumen,
+        "esperados": sum(p for p, _ in casos),
+        "brier": brier(binarios),
+        "perdida_logaritmica": perdida_logaritmica(binarios),
+        "calibracion": calibracion([([p], 0 if ocurrio else 1) for p, ocurrio in casos], 5),
+    }
