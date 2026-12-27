@@ -22,3 +22,11 @@ docker run --rm --env-file .env -v "${PWD}:/app" -w /app python:3.13-slim python
 El resultado queda en `docs/fase0-resultados.md`.
 
 El plan gratis de API-Football permite 100 consultas al día y la revisión completa puede necesitar más. Si aparecen filas en `pendiente`, ejecutar de nuevo al día siguiente: las respuestas ya obtenidas quedan en `api/fase0/cache/` y no se vuelven a pedir. Borrar esa carpeta para consultar todo otra vez.
+
+## Pruebas
+
+Desde la raíz (requiere Docker):
+
+```powershell
+docker run --rm -v "${PWD}/api:/api" -w /api python:3.13-slim python -B -m unittest discover pruebas
+```
