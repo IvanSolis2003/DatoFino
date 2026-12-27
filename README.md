@@ -26,14 +26,25 @@ El plan gratis de API-Football permite 100 consultas al día y la revisión comp
 
 ## Levantar la aplicación
 
-1. Copiar `.env.example` como `.env` y completar `POSTGRES_PASSWORD`, `APP_PASSWORD` y `APP_SECRET` (32 caracteres o más). Usar valores largos y aleatorios.
+1. Copiar `.env.example` como `.env` y completar `POSTGRES_PASSWORD`, `APP_SECRET` (32 caracteres o más) y `ADMIN_EMAIL` (el correo del administrador). Las dos claves deben ser largas y aleatorias.
 2. Ejecutar desde la raíz (requiere Docker):
 
 ```powershell
 docker compose up -d --build
 ```
 
-La aplicación queda en <http://127.0.0.1:3000> y se entra con `APP_PASSWORD`. La API queda en <http://127.0.0.1:8000/docs>: para probarla, iniciar sesión en `POST /login` y pegar el token en el botón **Authorize**. Ambas son accesibles solo desde este equipo.
+La aplicación queda en <http://127.0.0.1:3000>. La API queda en <http://127.0.0.1:8000/docs>: para probarla, iniciar sesión en `POST /login` y pegar el token en el botón **Authorize**. Ambas son accesibles solo desde este equipo.
+
+### Cuentas
+
+- La primera vez, crear la cuenta con el correo de `ADMIN_EMAIL`: queda como administrador. Hacerlo antes de abrir la aplicación a la red, porque quien registre primero ese correo se queda con él.
+- Las demás personas se registran y quedan pendientes hasta que el administrador las apruebe en **Ajustes**.
+- Cada persona ve solo sus cartillas, apuestas y presupuesto. Las casas y los partidos son comunes, y solo el administrador agrega casas.
+- No hay recuperación de contraseña. Para que el administrador cree otra, borrarla y volver a registrarse:
+
+```powershell
+docker compose exec db psql -U datofino -d datofino -c "UPDATE users SET clave_hash = NULL WHERE rol = 'admin'"
+```
 
 Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.env` y entrar a `http://IP-DEL-EQUIPO:3000`. La conexión no va cifrada: usarlo solo en una red de confianza.
 
