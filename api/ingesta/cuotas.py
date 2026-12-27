@@ -15,16 +15,20 @@ MERCADOS = "h2h,totals"
 ETAPA_POR_DEFECTO = 2
 
 
-def consultar(ruta, **parametros):
+class SinRespuesta(Exception):
+    pass
+
+
+def pedir_a_odds(ruta, **parametros):
     secretos = {"apiKey": os.environ["ODDS_API_KEY"]}
     url = URL + ruta + "?" + urllib.parse.urlencode({**parametros, **secretos})
     try:
         with urllib.request.urlopen(url, timeout=60) as respuesta:
             return json.load(respuesta), respuesta.headers.get("x-requests-remaining")
     except urllib.error.HTTPError as error:
-        raise SystemExit(f"{ruta}: error HTTP {error.code}") from None
+        raise SinRespuesta(f"{ruta}: error HTTP {error.code}") from None
     except (urllib.error.URLError, TimeoutError):
-        raise SystemExit(f"{ruta}: sin conexión") from None
+        raise SinRespuesta(f"{ruta}: sin conexión") from None
 
 
 def filas_de_cuotas(evento):
@@ -66,7 +70,8 @@ def guardar(db, competicion, evento):
         )
 
 
-def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=consultar):
+def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=None):
+    consultar = consultar or pedir_a_odds
     activas = {deporte["key"] for deporte in consultar("/sports")[0] if deporte["active"]}
     with conectar() as db:
         competiciones = db.execute(
@@ -74,7 +79,7 @@ def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=consultar):
                WHERE clave_cuotas IS NOT NULL AND etapa <= %s ORDER BY etapa, pais, nombre""",
             [etapa],
         ).fetchall()
-    restantes = None
+    restantes, total = None, 0
     for competicion in competiciones:
         etiqueta = f"{competicion['pais']}, {competicion['nombre']}"
         if competicion["clave_cuotas"] not in activas:
@@ -88,12 +93,17 @@ def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=consultar):
         with conectar() as db:
             for evento in proximos:
                 guardar(db, competicion["id"], evento)
+        total += len(proximos)
         print(f"{etiqueta}: {len(proximos)} partidos")
     if restantes is not None:
         print(f"Créditos restantes del mes en The Odds API: {restantes}")
+    return {"partidos": total, "creditos_restantes": None if restantes is None else int(restantes)}
 
 
 if __name__ == "__main__":
     if not os.environ.get("ODDS_API_KEY"):
         sys.exit("Falta ODDS_API_KEY en .env")
-    actualizar(int(sys.argv[1]) if len(sys.argv) > 1 else ETAPA_POR_DEFECTO)
+    try:
+        actualizar(int(sys.argv[1]) if len(sys.argv) > 1 else ETAPA_POR_DEFECTO)
+    except SinRespuesta as error:
+        sys.exit(str(error))
