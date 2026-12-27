@@ -60,6 +60,8 @@ export type Leida = {
 export type Lectura = { casa_leida: string | null; selecciones: Leida[] };
 
 export type Analizada = Seleccion & {
+  marcador: string | null;
+  acierto: boolean | null;
   probabilidad: number | null;
   valor: number | null;
   implicita: number | null;

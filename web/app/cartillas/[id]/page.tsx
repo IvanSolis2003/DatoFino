@@ -42,10 +42,14 @@ function Resultado({ analisis }: { analisis: Analisis }) {
           <section key={partido ?? "sin-partido"} className="tarjeta">
             <h2>{encuentro(selecciones[0])}</h2>
             {selecciones[0].fecha && <p className="suave">{fecha(selecciones[0].fecha)}</p>}
+            {selecciones[0].marcador && <p>Resultado: {selecciones[0].marcador}</p>}
             {selecciones.map((s) => (
               <article key={s.id}>
                 <strong>{describir(s)}</strong>
                 {s.elegida && <span className="suave"> · en la combinada</span>}
+                {s.marcador && (
+                  <p>{s.acierto === null ? "Revísala a mano" : s.acierto ? "Acertada" : "No acertada"}</p>
+                )}
                 <dl className="datos">
                   <dt>Probabilidad del modelo</dt>
                   <dd>{porcentaje(s.probabilidad)}</dd>
