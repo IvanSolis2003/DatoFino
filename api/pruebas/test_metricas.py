@@ -30,6 +30,13 @@ class Metricas(unittest.TestCase):
         self.assertEqual(tramos[0.3]["casos"], 3)
         self.assertAlmostEqual(tramos[0.3]["observada"], 1 / 3)
 
+    def test_seguimiento_de_pronosticos(self):
+        resumen = metricas.seguimiento([(0.5, True), (0.3, False), (0.55, True)])
+        self.assertEqual((resumen["resueltos"], resumen["acertados"]), (3, 2))
+        self.assertAlmostEqual(resumen["esperados"], 1.35)
+        self.assertEqual([(t["desde"], t["casos"]) for t in resumen["calibracion"]], [(0.2, 1), (0.4, 2)])
+        self.assertEqual(metricas.seguimiento([])["resueltos"], 0)
+
     def test_sin_casos(self):
         with self.assertRaises(ValueError):
             metricas.perdida_logaritmica([])

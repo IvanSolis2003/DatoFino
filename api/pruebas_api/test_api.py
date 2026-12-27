@@ -530,5 +530,39 @@ class Resultados(ApiConBase):
         self.buscar(403, local=1, visita=0)
 
 
+class Pronosticos(ApiConBase):
+    def analizar(self, veces=1):
+        cuotas.actualizar(consultar=fuente_ficticia(evento_ficticio()))
+        [partido] = self.pedir("GET", "/matches", 200)
+        seleccion = {"match_id": partido["id"], "mercado": "ganador", "pronostico": "local"}
+        for _ in range(veces):
+            cartilla = self.pedir("POST", "/slips", 201, selecciones=[seleccion])
+            self.pedir("PATCH", f"/slips/{cartilla['id']}", 200, confirmar=True)
+
+    def jugar(self, guardado_antes):
+        with psycopg.connect(self.url) as db:
+            db.execute("UPDATE matches SET fecha = now() - interval '1 day', marcador = '2-0'")
+            if guardado_antes:
+                db.execute("UPDATE selections SET creado_en = now() - interval '2 days'")
+        return self.pedir("GET", "/metrics", 200)["pronosticos"]
+
+    def test_cuenta_una_vez_cada_pronostico_con_resultado(self):
+        self.analizar(veces=2)
+        datos = self.jugar(guardado_antes=True)
+        self.assertEqual((datos["resueltos"], datos["acertados"]), (1, 1))
+        self.assertAlmostEqual(datos["esperados"], 0.5)
+
+    def test_lo_guardado_despues_de_empezar_no_cuenta(self):
+        self.analizar()
+        self.assertEqual(self.jugar(guardado_antes=False)["resueltos"], 0)
+
+    def test_cada_usuario_ve_solo_los_suyos(self):
+        self.analizar()
+        self.jugar(guardado_antes=True)
+        self.aprobar_otro()
+        self.usar(self.cliente.post("/login", json={"email": OTRO, "clave": CLAVE}).json()["token"])
+        self.assertEqual(self.pedir("GET", "/metrics", 200)["pronosticos"]["resueltos"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

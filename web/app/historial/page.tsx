@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, Fragment, useState } from "react";
 
 import { Aviso } from "@/components/Aviso";
 import { pedir } from "@/lib/api";
@@ -9,6 +9,45 @@ import { aNumero, cuota, dinero, fecha, porcentaje } from "@/lib/formato";
 import type { Apuesta, Metricas, ResumenCartilla, Usuario } from "@/lib/tipos";
 import { useAccion } from "@/lib/useAccion";
 import { useCarga } from "@/lib/useCarga";
+
+const MINIMO_PRONOSTICOS = 300;
+
+function Pronosticos({ datos }: { datos: Metricas["pronosticos"] }) {
+  return (
+    <section className="tarjeta">
+      <h2>Tus pronósticos</h2>
+      {datos.resueltos === 0 ? (
+        <p className="suave">Aparecen cuando los partidos que analizaste tengan resultado.</p>
+      ) : (
+        <>
+          <dl className="datos">
+            <dt>Con resultado</dt>
+            <dd>{datos.resueltos}</dd>
+            <dt>Acertaste</dt>
+            <dd>{datos.acertados}</dd>
+            <dt>El mercado esperaba</dt>
+            <dd>{datos.esperados?.toLocaleString("es-CL", { maximumFractionDigits: 1 })}</dd>
+            {datos.calibracion.map((tramo) => (
+              <Fragment key={tramo.desde}>
+                <dt>
+                  Si el mercado daba {porcentaje(tramo.desde)} a {porcentaje(tramo.desde + 0.2)}
+                </dt>
+                <dd>
+                  acertaste {Math.round(tramo.observada * tramo.casos)} de {tramo.casos}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+          {datos.resueltos < MINIMO_PRONOSTICOS && (
+            <p className="suave">
+              Con menos de {MINIMO_PRONOSTICOS} pronósticos, la diferencia puede ser solo suerte.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export default function Historial() {
   const cartillas = useCarga<ResumenCartilla[]>("slips");
@@ -85,6 +124,7 @@ export default function Historial() {
             </section>
           );
         })}
+      {metricas.datos && <Pronosticos datos={metricas.datos.pronosticos} />}
       <label>
         Casa
         <select value={casa} onChange={(e) => setCasa(e.target.value)}>
