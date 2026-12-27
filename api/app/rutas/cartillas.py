@@ -1,0 +1,233 @@
+from dataclasses import asdict
+from math import isfinite
+from typing import Literal
+
+from fastapi import APIRouter
+from pydantic import BaseModel, ConfigDict, Field
+
+from app import analisis
+from app.db import Conflicto, DatoInvalido, buscar, conectar
+from app.rutas.ajustes import leer_ajustes
+from calculos import cuotas
+from calculos.recomendador import monto_sugerido, recomendar
+
+rutas = APIRouter()
+
+SIN_VALIDAR = "Competición sin validar"
+INICIADO = "El partido ya comenzó"
+
+
+class SeleccionNueva(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    match_id: int | None = None
+    mercado: str = Field(min_length=1)
+    pronostico: str = Field(min_length=1)
+    linea: float | None = None
+    cuota: float | str
+    confianza_lectura: float | None = Field(None, ge=0, le=1)
+    elegida: bool = True
+
+
+class CartillaNueva(BaseModel):
+    bookmaker_id: int
+    selecciones: list[SeleccionNueva] = Field(min_length=1)
+
+
+class Correccion(BaseModel):
+    selecciones: list[SeleccionNueva] | None = Field(None, min_length=1)
+    confirmar: bool = False
+
+
+class Pedido(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    monto: float = Field(gt=0)
+    tamano: int | None = Field(None, ge=1)
+
+
+def a_decimal(cuota, formato: Literal["decimal", "americana", "fraccionaria"]):
+    try:
+        if formato == "fraccionaria":
+            return cuotas.fraccionaria_a_decimal(str(cuota))
+        if formato == "americana":
+            decimal = cuotas.americana_a_decimal(float(cuota))
+        else:
+            decimal = float(str(cuota).replace(",", "."))
+        cuotas.probabilidad_implicita(decimal)
+        if not isfinite(decimal):
+            raise ValueError
+        return decimal
+    except ValueError:
+        raise DatoInvalido(f"Cuota inválida para formato {formato}: {cuota}") from None
+
+
+def _validar(seleccion):
+    esperados = analisis.RESULTADOS_POR_MERCADO.get(seleccion.mercado)
+    if esperados and seleccion.pronostico not in esperados:
+        opciones = ", ".join(sorted(esperados))
+        raise DatoInvalido(f"Pronóstico inválido para {seleccion.mercado}. Opciones: {opciones}")
+    if seleccion.mercado in analisis.MERCADOS_CON_LINEA and seleccion.linea is None:
+        raise DatoInvalido(f"El mercado {seleccion.mercado} necesita línea")
+
+
+def _guardar(db, cartilla_id, selecciones, formato):
+    for seleccion in selecciones:
+        _validar(seleccion)
+        db.execute(
+            """INSERT INTO selections
+                   (slip_id, match_id, mercado, pronostico, linea, cuota, confianza_lectura, elegida)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            [
+                cartilla_id,
+                seleccion.match_id,
+                seleccion.mercado,
+                seleccion.pronostico,
+                seleccion.linea,
+                a_decimal(seleccion.cuota, formato),
+                seleccion.confianza_lectura,
+                seleccion.elegida,
+            ],
+        )
+
+
+def cartilla_de(db, cartilla_id, bloquear=False):
+    consulta = "SELECT * FROM slips WHERE id = %s" + (" FOR UPDATE" if bloquear else "")
+    return buscar(db, consulta, [cartilla_id], "Cartilla no encontrada")
+
+
+def casa_de(db, casa_id):
+    return buscar(db, "SELECT * FROM bookmakers WHERE id = %s", [casa_id], "Casa no encontrada")
+
+
+def exigir_confirmada(cartilla):
+    if cartilla["estado"] != "confirmada":
+        raise Conflicto("Confirma la cartilla antes de analizarla")
+
+
+def _ver(db, cartilla_id):
+    cartilla = cartilla_de(db, cartilla_id)
+    selecciones = db.execute(
+        "SELECT * FROM selections WHERE slip_id = %s ORDER BY id", [cartilla_id]
+    ).fetchall()
+    return {**cartilla, "selecciones": selecciones}
+
+
+def _analisis(db, cartilla):
+    casa = casa_de(db, cartilla["bookmaker_id"])
+    ajustes = leer_ajustes(db)
+    filas = analisis.selecciones_de(db, cartilla["id"])
+    return analisis.analizar(filas, casa, ajustes["valor_minimo"])
+
+
+@rutas.post("/slips", status_code=201)
+def crear(cartilla: CartillaNueva):
+    with conectar() as db:
+        casa = casa_de(db, cartilla.bookmaker_id)
+        fila = db.execute(
+            "INSERT INTO slips (bookmaker_id) VALUES (%s) RETURNING id", [casa["id"]]
+        ).fetchone()
+        _guardar(db, fila["id"], cartilla.selecciones, casa["formato_cuota"])
+        return _ver(db, fila["id"])
+
+
+@rutas.patch("/slips/{cartilla_id}")
+def corregir(cartilla_id: int, correccion: Correccion):
+    with conectar() as db:
+        cartilla = cartilla_de(db, cartilla_id, bloquear=True)
+        if db.execute("SELECT 1 FROM bets WHERE slip_id = %s", [cartilla_id]).fetchone():
+            raise Conflicto("La cartilla ya tiene apuestas y no se puede modificar")
+        if correccion.selecciones is not None:
+            casa = casa_de(db, cartilla["bookmaker_id"])
+            db.execute("DELETE FROM selections WHERE slip_id = %s", [cartilla_id])
+            _guardar(db, cartilla_id, correccion.selecciones, casa["formato_cuota"])
+        if correccion.confirmar or correccion.selecciones is not None:
+            estado = "confirmada" if correccion.confirmar else "borrador"
+            db.execute("UPDATE slips SET estado = %s WHERE id = %s", [estado, cartilla_id])
+        return _ver(db, cartilla_id)
+
+
+@rutas.get("/slips/{cartilla_id}")
+def ver(cartilla_id: int):
+    with conectar() as db:
+        cartilla = _ver(db, cartilla_id)
+        analizada = cartilla["estado"] == "confirmada"
+        return {**cartilla, "analisis": _analisis(db, cartilla) if analizada else None}
+
+
+@rutas.post("/slips/{cartilla_id}/analyze")
+def analizar(cartilla_id: int):
+    with conectar() as db:
+        cartilla = cartilla_de(db, cartilla_id)
+        exigir_confirmada(cartilla)
+        return _analisis(db, cartilla)
+
+
+def _motivo_exclusion(fila):
+    if fila["iniciado"]:
+        return INICIADO
+    if fila["probabilidad"] is None:
+        return analisis.SIN_DATOS
+    if not fila["validada"]:
+        return SIN_VALIDAR
+    return None
+
+
+@rutas.post("/slips/{cartilla_id}/recommend")
+def proponer(cartilla_id: int, pedido: Pedido):
+    with conectar() as db:
+        cartilla = cartilla_de(db, cartilla_id)
+        exigir_confirmada(cartilla)
+        casa = casa_de(db, cartilla["bookmaker_id"])
+        ajustes = leer_ajustes(db)
+        filas = analisis.selecciones_de(db, cartilla_id)
+    disponibles, excluidas = [], []
+    for fila in filas:
+        motivo = _motivo_exclusion(fila)
+        if motivo:
+            excluidas.append({"selection_id": fila["id"], "motivo": motivo})
+            continue
+        disponibles.append(analisis.SeleccionCartilla(
+            analisis.clave_partido(fila), fila["pronostico"], fila["cuota"], fila["probabilidad"], fila["id"]
+        ))
+    try:
+        resultado = recomendar(
+            disponibles,
+            pedido.monto,
+            minimo_selecciones=casa["minimo_selecciones"],
+            valor_minimo=ajustes["valor_minimo"],
+            tamano=pedido.tamano,
+            presupuesto_restante=ajustes["presupuesto_restante"],
+            tope_premio=casa["tope_premio"],
+        )
+    except ValueError as error:
+        raise DatoInvalido(str(error)) from None
+
+    def presentar(resumen):
+        datos = asdict(resumen)
+        datos["selecciones"] = [s["id"] for s in datos["selecciones"]]
+        datos["monto_sugerido"] = None
+        if ajustes["presupuesto_mensual"] is not None:
+            datos["monto_sugerido"] = monto_sugerido(
+                resumen.probabilidad,
+                resumen.cuota_total,
+                ajustes["presupuesto_mensual"],
+                ajustes["presupuesto_restante"],
+            )
+        return datos
+
+    return {
+        "recomendada": resultado.recomendada,
+        "tamano_destacado": resultado.tamano_destacado,
+        "mensaje": resultado.mensaje,
+        "advertencia": analisis.NO_AUTORIZADA if casa["autorizada_cl"] == "no" else None,
+        "excluidas": excluidas,
+        "propuestas": [
+            {
+                "tamano": p.tamano,
+                "mayor_valor": presentar(p.mayor_valor),
+                "mayor_probabilidad": presentar(p.mayor_probabilidad),
+            }
+            for p in resultado.propuestas
+        ],
+    }
