@@ -7,7 +7,8 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 
 ## Estado
 
-Fase 0: verificar datos.
+- Fase 0 (verificar datos): pendiente de las claves de las APIs.
+- Listo: cálculos, base de datos y API. Todavía no hay modelo, lectura de capturas ni pantallas.
 
 ## Fase 0: revisar cobertura
 
@@ -23,10 +24,33 @@ El resultado queda en `docs/fase0-resultados.md`.
 
 El plan gratis de API-Football permite 100 consultas al día y la revisión completa puede necesitar más. Si aparecen filas en `pendiente`, ejecutar de nuevo al día siguiente: las respuestas ya obtenidas quedan en `api/fase0/cache/` y no se vuelven a pedir. Borrar esa carpeta para consultar todo otra vez.
 
+## Levantar la API
+
+1. Copiar `.env.example` como `.env` y completar `POSTGRES_PASSWORD`, `APP_PASSWORD` y `APP_SECRET` (32 caracteres o más). Usar valores largos y aleatorios.
+2. Ejecutar desde la raíz (requiere Docker):
+
+```powershell
+docker compose up -d --build
+```
+
+La API queda en <http://127.0.0.1:8000/docs>, solo accesible desde este equipo. Para usarla, iniciar sesión en `POST /login` con `APP_PASSWORD` y pegar el token en el botón **Authorize**.
+
+- La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
+- Las cartillas se ingresan a mano; la lectura de capturas aún no está.
+- Sin modelo todavía no hay probabilidades: el análisis responde "No hay datos suficientes".
+- Las competiciones parten sin validar y no entran al recomendador.
+
 ## Pruebas
 
 Desde la raíz (requiere Docker):
 
 ```powershell
 docker run --rm -v "${PWD}/api:/api" -w /api python:3.13-slim python -B -m unittest discover pruebas
+```
+
+La API se prueba aparte, con una base temporal que no toca los datos:
+
+```powershell
+docker compose -p datofino-pruebas -f docker-compose.yml -f docker-compose.pruebas.yml run --rm --build api python -m unittest discover pruebas_api
+docker compose -p datofino-pruebas down -v
 ```
