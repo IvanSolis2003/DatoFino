@@ -4,6 +4,7 @@ import hmac
 import os
 import re
 import secrets
+import threading
 import time
 from typing import Literal
 
@@ -15,6 +16,9 @@ from app.db import Conflicto, DatoInvalido, buscar, conectar
 
 DURACION_SESION = 30 * 24 * 60 * 60
 ESPERA_CLAVE_INCORRECTA = 1
+INTENTOS_MAXIMOS = 5
+VENTANA_INTENTOS = 15 * 60
+DEMASIADOS_INTENTOS = "Demasiados intentos. Espera 15 minutos"
 LARGO_MINIMO_SECRETO = 32
 LARGO_MINIMO_CLAVE = 8
 CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -26,6 +30,8 @@ ESTADOS_SIN_ACCESO = {
 
 rutas = APIRouter()
 portador = HTTPBearer(auto_error=False)
+intentos = {}
+cerrojo = threading.Lock()
 
 
 def validar_configuracion():
@@ -92,6 +98,18 @@ def exigir_admin(usuario=Depends(exigir_sesion)):
     return usuario
 
 
+def reservar_intento(email):
+    ahora = time.monotonic()
+    vigente = ahora - VENTANA_INTENTOS
+    with cerrojo:
+        for correo in [correo for correo, marcas in intentos.items() if marcas[-1] <= vigente]:
+            del intentos[correo]
+        marcas = [marca for marca in intentos.get(email, []) if marca > vigente]
+        if len(marcas) >= INTENTOS_MAXIMOS:
+            raise HTTPException(429, DEMASIADOS_INTENTOS)
+        intentos[email] = [*marcas, ahora]
+
+
 class Ingreso(BaseModel):
     email: str = Field(max_length=200)
     clave: str = Field(max_length=200)
@@ -152,11 +170,15 @@ def registrar(ingreso: Ingreso):
 
 @rutas.post("/login")
 def iniciar_sesion(ingreso: Ingreso):
+    email = ingreso.email.strip().lower()
+    reservar_intento(email)
     with conectar() as db:
-        usuario = db.execute("SELECT * FROM users WHERE email = %s", [ingreso.email.strip().lower()]).fetchone()
+        usuario = db.execute("SELECT * FROM users WHERE email = %s", [email]).fetchone()
     if not coincide(ingreso.clave, usuario and usuario["clave_hash"]):
         time.sleep(ESPERA_CLAVE_INCORRECTA)
         raise HTTPException(401, CREDENCIALES_MALAS)
+    with cerrojo:
+        intentos.pop(email, None)
     if usuario["estado"] != "aprobado":
         raise HTTPException(403, ESTADOS_SIN_ACCESO[usuario["estado"]])
     return {"token": crear_token(usuario)}
