@@ -13,7 +13,7 @@ from psycopg.conninfo import make_conninfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.main import app
-from ingesta import cuotas
+from ingesta import cuotas, resultados
 from lectura import vision
 from migrar import migrar
 
@@ -473,6 +473,61 @@ class AnalisisLibre(ApiConBase):
     def test_con_casa_la_cuota_es_obligatoria(self):
         seleccion = {"match_id": self.partido(1), "mercado": "ganador", "pronostico": "local"}
         self.pedir("POST", "/slips", 422, bookmaker_id=self.casa()["id"], selecciones=[seleccion])
+
+
+class Resultados(ApiConBase):
+    def jugado(self, pronostico="local"):
+        cuotas.actualizar(consultar=fuente_ficticia(evento_ficticio()))
+        [partido] = self.pedir("GET", "/matches", 200)
+        seleccion = {"match_id": partido["id"], "mercado": "ganador", "pronostico": pronostico, "cuota": 2.5}
+        cartilla = self.pedir("POST", "/slips", 201, bookmaker_id=self.casa()["id"], selecciones=[seleccion])
+        self.pedir("PATCH", f"/slips/{cartilla['id']}", 200, confirmar=True)
+        self.pedir("POST", "/bets", 201, slip_id=cartilla["id"], monto=1000)
+        with psycopg.connect(self.url) as db:
+            db.execute("UPDATE matches SET fecha = now() - interval '1 day'")
+        return cartilla["id"]
+
+    def fuente(self, local, visita, terminado=True):
+        def consultar(ruta, **parametros):
+            goles = [{"name": "Local Ficticio", "score": str(local)}, {"name": "Visita Ficticia", "score": str(visita)}]
+            evento = {
+                "id": "evento-ficticio", "completed": terminado, "scores": goles,
+                "home_team": "Local Ficticio", "away_team": "Visita Ficticia",
+            }
+            return [evento], "398"
+
+        return consultar
+
+    def buscar(self, codigo=200, **fuente):
+        with patch.dict(os.environ, ODDS_API_KEY="ficticia"):
+            with patch.object(resultados, "pedir_a_odds", self.fuente(**fuente)):
+                return self.pedir("POST", "/results/refresh", codigo)
+
+    def test_cierra_la_apuesta_y_marca_el_acierto(self):
+        cartilla = self.jugado()
+        datos = self.buscar(local=2, visita=1)
+        self.assertEqual((datos["partidos"], datos["apuestas_cerradas"]), (1, 1))
+        [apuesta] = self.pedir("GET", "/bets", 200)
+        self.assertEqual((apuesta["resultado"], apuesta["ganancia"]), ("ganada", 1500))
+        [seleccion] = self.pedir("GET", f"/slips/{cartilla}", 200)["analisis"]["selecciones"]
+        self.assertEqual((seleccion["marcador"], seleccion["acierto"]), ("2-1", True))
+        self.assertEqual(self.buscar(local=0, visita=3)["apuestas_cerradas"], 0)
+
+    def test_apuesta_perdida(self):
+        self.jugado()
+        self.buscar(local=0, visita=1)
+        [apuesta] = self.pedir("GET", "/bets", 200)
+        self.assertEqual((apuesta["resultado"], apuesta["ganancia"]), ("perdida", -1000))
+
+    def test_partido_sin_terminar_no_se_cierra(self):
+        self.jugado()
+        datos = self.buscar(local=1, visita=0, terminado=False)
+        self.assertEqual((datos["partidos"], datos["apuestas_cerradas"]), (0, 0))
+
+    def test_solo_el_administrador(self):
+        self.aprobar_otro()
+        self.usar(self.cliente.post("/login", json={"email": OTRO, "clave": CLAVE}).json()["token"])
+        self.buscar(403, local=1, visita=0)
 
 
 if __name__ == "__main__":

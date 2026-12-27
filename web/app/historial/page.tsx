@@ -6,7 +6,7 @@ import { FormEvent, useState } from "react";
 import { Aviso } from "@/components/Aviso";
 import { pedir } from "@/lib/api";
 import { aNumero, cuota, dinero, fecha, porcentaje } from "@/lib/formato";
-import type { Apuesta, Metricas, ResumenCartilla } from "@/lib/tipos";
+import type { Apuesta, Metricas, ResumenCartilla, Usuario } from "@/lib/tipos";
 import { useAccion } from "@/lib/useAccion";
 import { useCarga } from "@/lib/useCarga";
 
@@ -16,6 +16,8 @@ export default function Historial() {
   const metricas = useCarga<Metricas>("metrics");
   const { error, ocupado, ejecutar } = useAccion();
   const [casa, setCasa] = useState("");
+  const { datos: yo } = useCarga<Usuario>("me");
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const casas = [...new Set(cartillas.datos?.map((c) => c.casa))];
   const visibles = cartillas.datos?.filter((c) => !casa || c.casa === casa) ?? [];
@@ -34,10 +36,32 @@ export default function Historial() {
     });
   }
 
+  function buscarResultados() {
+    setAviso(null);
+    ejecutar(async () => {
+      const datos = await pedir<{ partidos: number; apuestas_cerradas: number; creditos_restantes: number | null }>(
+        "results/refresh",
+        "POST",
+      );
+      const restantes = datos.creditos_restantes === null ? "" : ` Quedan ${datos.creditos_restantes} créditos.`;
+      setAviso(`Partidos con resultado: ${datos.partidos}. Apuestas cerradas: ${datos.apuestas_cerradas}.${restantes}`);
+      await Promise.all([apuestas.recargar(), metricas.recargar()]);
+    });
+  }
+
   return (
     <>
       <h1>Historial</h1>
       <Aviso texto={cartillas.error ?? apuestas.error ?? metricas.error ?? error} />
+      {yo?.rol === "admin" && (
+        <>
+          <button type="button" className="secundario" disabled={ocupado} onClick={buscarResultados}>
+            Buscar resultados
+          </button>
+          <p className="suave">Ligas, partidos de los últimos 3 días. Cada liga consultada gasta 2 créditos.</p>
+          <Aviso tipo="info" texto={aviso} />
+        </>
+      )}
       {metricas.datos &&
         (["papel", "real"] as const).map((tipo) => {
           const m = metricas.datos![tipo];

@@ -71,6 +71,12 @@ En una cartilla, cada selección de ganador o total de goles con partido asignad
 
 En **Nueva**, sin elegir casa, se analizan selecciones sin cuotas: muestra la probabilidad, la cuota justa y la combinada. Desde ese análisis se puede elegir después una casa, anotar sus cuotas y registrar la apuesta.
 
+## Resultados
+
+En **Historial**, el administrador toca **Buscar resultados**: trae de The Odds API los marcadores de los partidos analizados de los últimos 3 días, marca cada selección como acertada o no y cierra las apuestas pendientes. Cada liga consultada gasta 2 créditos.
+
+Quedan para cierre a mano las copas (la fuente no indica si el marcador incluye alargue), el hándicap, los mercados sin modelo, las líneas que terminan en devolución y los partidos agregados a mano.
+
 ## Lectura de capturas
 
 Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.

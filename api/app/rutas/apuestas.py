@@ -10,6 +10,7 @@ from app.rutas.ajustes import leer_ajustes
 from app.rutas.cartillas import cartilla_de, casa_de, exigir_casa, exigir_confirmada
 from app.seguridad import exigir_sesion
 from calculos import cuotas
+from calculos.resultados import acierto
 
 rutas = APIRouter()
 
@@ -95,6 +96,37 @@ def _ganancia(apuesta, resultado, tope):
     if tope is not None:
         premio = min(premio, tope)
     return premio - apuesta["monto"]
+
+
+def cerrar_pendientes(db):
+    apuestas = db.execute(
+        """SELECT b.*, k.tope_premio FROM bets b
+           JOIN slips s ON s.id = b.slip_id
+           JOIN bookmakers k ON k.id = s.bookmaker_id
+           WHERE b.resultado = 'pendiente' FOR UPDATE OF b"""
+    ).fetchall()
+    cerradas = 0
+    for apuesta in apuestas:
+        filas = db.execute(
+            """SELECT s.mercado, s.pronostico, s.linea, m.marcador FROM bet_selections bs
+               JOIN selections s ON s.id = bs.selection_id
+               LEFT JOIN matches m ON m.id = s.match_id
+               WHERE bs.bet_id = %s""",
+            [apuesta["id"]],
+        ).fetchall()
+        aciertos = [acierto(f["mercado"], f["pronostico"], f["linea"], f["marcador"]) for f in filas]
+        if False in aciertos:
+            resultado = "perdida"
+        elif all(aciertos):
+            resultado = "ganada"
+        else:
+            continue
+        db.execute(
+            "UPDATE bets SET resultado = %s, ganancia = %s, resuelto_en = now() WHERE id = %s",
+            [resultado, _ganancia(apuesta, resultado, apuesta["tope_premio"]), apuesta["id"]],
+        )
+        cerradas += 1
+    return cerradas
 
 
 @rutas.patch("/bets/{apuesta_id}")

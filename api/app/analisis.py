@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from calculos import cuotas, mercado
 from calculos.combinadas import Seleccion, probabilidad as probabilidad_conjunta, resumir
+from calculos.resultados import acierto
 
 RESULTADOS_POR_MERCADO = {
     "ganador": {"local", "empate", "visita"},
@@ -18,7 +19,7 @@ NO_AUTORIZADA = "Esta casa no está autorizada en Chile"
 
 CONSULTA_SELECCIONES = """
     SELECT s.id, s.match_id, s.mercado, s.pronostico, s.linea, s.cuota, s.confianza_lectura, s.elegida,
-           m.fecha, l.nombre AS local, v.nombre AS visita,
+           m.fecha, m.marcador, l.nombre AS local, v.nombre AS visita,
            coalesce(c.validada, false) AS validada,
            coalesce(m.fecha <= now(), false) AS iniciado,
            p.probabilidad, p.version_modelo
@@ -134,6 +135,7 @@ def analizar(filas, casa, valor_minimo, referencias):
             "conclusion": SIN_CUOTA if cuota is None else conclusion(valor, valor_minimo),
             "aviso": PIERDE if valor is not None and valor < 1 else None,
             "referencia": segun_mercado(fila, referencias),
+            "acierto": acierto(fila["mercado"], fila["pronostico"], fila["linea"], fila["marcador"]),
         })
     total, motivo = combinada(filas)
     total_mercado, _ = combinada(
