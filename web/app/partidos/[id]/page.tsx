@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 
 import { Aviso } from "@/components/Aviso";
-import { describir, fecha, porcentaje } from "@/lib/formato";
+import { cuota, describir, fecha, porcentaje } from "@/lib/formato";
 import type { Partido } from "@/lib/tipos";
 import { useCarga } from "@/lib/useCarga";
 
@@ -18,6 +18,16 @@ type Ficha = {
     version_modelo: string;
     creado_en: string;
   }[];
+  referencia: {
+    mercado: string;
+    linea: number | null;
+    resultado: string;
+    probabilidad: number;
+    cuota_justa: number;
+    mejor_cuota: number;
+    casas: number;
+  }[];
+  referencia_capturada_en: string | null;
 };
 
 export default function FichaPartido() {
@@ -26,7 +36,7 @@ export default function FichaPartido() {
 
   if (!datos) return <Aviso tipo={error ? "error" : "info"} texto={error ?? "Cargando…"} />;
 
-  const { partido, probabilidades, mensaje } = datos;
+  const { partido, probabilidades, mensaje, referencia, referencia_capturada_en } = datos;
   return (
     <>
       <h1>
@@ -37,7 +47,7 @@ export default function FichaPartido() {
         {partido.competicion && ` · ${partido.pais}: ${partido.competicion}`}
       </p>
       {!partido.validada && <Aviso tipo="alerta" texto="Competición sin validar" />}
-      <Aviso tipo="info" texto={mensaje} />
+      <Aviso tipo="info" texto={mensaje && referencia.length > 0 ? `Sin pronóstico del modelo: ${mensaje.toLowerCase()}.` : mensaje} />
       {probabilidades.length > 0 && (
         <section className="tarjeta">
           <h2>Probabilidades</h2>
@@ -51,6 +61,29 @@ export default function FichaPartido() {
           </dl>
           <p className="suave">
             Modelo {probabilidades[0].version_modelo}, calculado el {fecha(probabilidades[0].creado_en)}.
+          </p>
+        </section>
+      )}
+      {referencia.length > 0 && referencia_capturada_en && (
+        <section className="tarjeta">
+          <h2>Referencia del mercado</h2>
+          <dl className="datos">
+            {referencia.map((r) => (
+              <div key={`${r.mercado}-${r.linea}-${r.resultado}`} style={{ display: "contents" }}>
+                <dt>{describir({ mercado: r.mercado, pronostico: r.resultado, linea: r.linea })}</dt>
+                <dd>
+                  {porcentaje(r.probabilidad)}
+                  <br />
+                  <span className="suave">
+                    justa {cuota(r.cuota_justa)} · mejor {cuota(r.mejor_cuota)} · {r.casas} casas
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="suave">
+            Promedio de las casas sin su margen, tomado el {fecha(referencia_capturada_en)}. No es un pronóstico del
+            modelo. Una cuota menor que la justa pierde a la larga según el mercado.
           </p>
         </section>
       )}

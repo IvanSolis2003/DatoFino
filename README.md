@@ -51,6 +51,18 @@ Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.e
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano; la lectura de capturas aún no está.
 - El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
+
+## Partidos y cuotas del mercado
+
+Con `ODDS_API_KEY` en `.env` y la aplicación levantada, traer los próximos partidos y sus cuotas:
+
+```powershell
+docker compose exec api python -m ingesta.cuotas
+```
+
+Por defecto trae las etapas 1 y 2 (Chile, España, el resto de las ligas grandes y las copas europeas); `python -m ingesta.cuotas 5` trae todas. Cada competición con partidos gasta 2 de los 500 créditos gratis del mes.
+
+La ficha del partido muestra la **referencia del mercado**: el promedio de las casas sin su margen. No es un pronóstico del modelo. Los nombres de los equipos vienen de The Odds API, en inglés o en su idioma original.
 - Las competiciones parten sin validar y no entran al recomendador.
 
 ## Modelo de fútbol
