@@ -8,7 +8,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 ## Estado
 
 - Fase 0 (verificar datos): pendiente de las claves de las APIs.
-- Listo: cálculos, base de datos, API y pantallas web. Todavía no hay modelo ni lectura de capturas.
+- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. Todavía no hay lectura de capturas.
 
 ## Fase 0: revisar cobertura
 
@@ -50,8 +50,22 @@ Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.e
 
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano; la lectura de capturas aún no está.
-- Sin modelo todavía no hay probabilidades: el análisis responde "No hay datos suficientes".
+- El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
 - Las competiciones parten sin validar y no entran al recomendador.
+
+## Modelo de fútbol
+
+Dixon-Coles (`penaltyblog`) sobre los partidos que la fase 0 dejó en `api/fase0/cache/`. Para medirlo, ejecutar desde la raíz (requiere Docker y tarda varios minutos):
+
+```powershell
+docker run --rm -v "${PWD}:/app" -w /app python:3.13-slim sh -c "pip install -q -r api/requirements-modelo.txt && python -B -W ignore::DeprecationWarning api/modelos/evaluar.py"
+```
+
+El resultado queda en `docs/modelo-futbol.md`. Las pruebas del modelo se ejecutan así:
+
+```powershell
+docker run --rm -v "${PWD}:/app" -w /app python:3.13-slim sh -c "pip install -q -r api/requirements-modelo.txt && python -B -W ignore::DeprecationWarning -m unittest discover -s api/pruebas_modelo"
+```
 
 ## Pruebas
 
