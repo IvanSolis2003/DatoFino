@@ -47,6 +47,7 @@ export function LecturaCaptura({ casaId, alLeer }: Propiedades) {
       <button type="button" disabled={ocupado || !archivos.length} onClick={leer}>
         {ocupado ? "Leyendo…" : "Leer capturas"}
       </button>
+      {ocupado && <p className="suave">Puede tardar hasta un par de minutos. No cierres la pantalla.</p>}
     </section>
   );
 }

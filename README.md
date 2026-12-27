@@ -8,7 +8,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 ## Estado
 
 - Fase 0 (verificar datos): pendiente de las claves de las APIs.
-- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. La lectura de capturas está construida, sin probar aún con Gemini.
+- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. La lectura de capturas funciona con Gemini.
 
 ## Fase 0: revisar cobertura
 
@@ -69,7 +69,7 @@ En una cartilla, cada selección de ganador o total de goles con partido asignad
 
 ## Lectura de capturas
 
-Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. `VISION_MODEL` permite cambiar el modelo (por defecto `gemini-3.8-flash`).
+Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.
 
 Antes de usarla, leer las [condiciones de Gemini](https://ai.google.dev/gemini-api/terms): en el plan gratis Google puede usar lo enviado para mejorar sus productos y lo pueden revisar personas, pide no enviar datos personales y habla de uso profesional o de negocio.
 
