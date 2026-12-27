@@ -63,6 +63,8 @@ docker compose exec api python -m ingesta.cuotas
 Por defecto trae las etapas 1 y 2 (Chile, España, el resto de las ligas grandes y las copas europeas); `python -m ingesta.cuotas 5` trae todas. Cada competición con partidos gasta 2 de los 500 créditos gratis del mes.
 
 La ficha del partido muestra la **referencia del mercado**: el promedio de las casas sin su margen. No es un pronóstico del modelo. Los nombres de los equipos vienen de The Odds API, en inglés o en su idioma original.
+
+En una cartilla, cada selección de ganador o total de goles con partido asignado muestra además la probabilidad, la cuota justa y el valor según el mercado, y la combinada se calcula igual si todas tienen referencia. No cambia la conclusión del modelo ni el recomendador.
 - Las competiciones parten sin validar y no entran al recomendador.
 
 ## Modelo de fútbol

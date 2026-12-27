@@ -1,9 +1,8 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.analisis import SIN_DATOS
+from app.analisis import SIN_DATOS, referencia_de
 from app.db import DatoInvalido, buscar, conectar
-from calculos import mercado
 
 rutas = APIRouter()
 
@@ -31,13 +30,13 @@ def competiciones():
 
 
 @rutas.get("/matches")
-def listar(q: str = ""):
+def listar(q: str = "", limite: int = Query(100, ge=1, le=500)):
     with conectar() as db:
         return db.execute(
             CONSULTA_PARTIDOS
             + """ WHERE l.nombre ILIKE %(q)s OR v.nombre ILIKE %(q)s
-                ORDER BY m.fecha < now(), abs(extract(epoch FROM m.fecha - now())) LIMIT 100""",
-            {"q": f"%{q}%"},
+                ORDER BY m.fecha < now(), abs(extract(epoch FROM m.fecha - now())) LIMIT %(limite)s""",
+            {"q": f"%{q}%", "limite": limite},
         ).fetchall()
 
 
@@ -81,16 +80,11 @@ def analizar(partido_id: int):
                ORDER BY p.mercado, p.linea, p.resultado, p.creado_en DESC, p.id DESC""",
             [partido_id],
         ).fetchall()
-        cuotas = db.execute(
-            """SELECT fuente, mercado, resultado, linea, cuota, capturado_en FROM market_odds
-               WHERE match_id = %(id)s
-                 AND capturado_en = (SELECT max(capturado_en) FROM market_odds WHERE match_id = %(id)s)""",
-            {"id": partido_id},
-        ).fetchall()
+        referencia, capturada_en = referencia_de(db, partido_id)
     return {
         "partido": partido,
         "probabilidades": probabilidades,
         "mensaje": None if probabilidades else SIN_DATOS,
-        "referencia": mercado.referencia(cuotas),
-        "referencia_capturada_en": cuotas[0]["capturado_en"] if cuotas else None,
+        "referencia": referencia,
+        "referencia_capturada_en": capturada_en,
     }

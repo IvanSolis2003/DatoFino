@@ -34,12 +34,25 @@ function Resultado({ analisis }: { analisis: Analisis }) {
                   <dd>{porcentaje(s.probabilidad)}</dd>
                   <dt>Probabilidad implícita</dt>
                   <dd>{porcentaje(s.implicita)}</dd>
-                  <dt>Valor</dt>
+                  <dt>Valor del modelo</dt>
                   <dd>{s.valor === null ? "Sin dato" : cuota(s.valor)}</dd>
-                  <dt>Conclusión</dt>
+                  <dt>Conclusión del modelo</dt>
                   <dd>{s.conclusion}</dd>
+                  {s.referencia && (
+                    <>
+                      <dt>Probabilidad según el mercado</dt>
+                      <dd>{porcentaje(s.referencia.probabilidad)}</dd>
+                      <dt>Cuota justa ({s.referencia.casas} casas)</dt>
+                      <dd>{cuota(s.referencia.cuota_justa)}</dd>
+                      <dt>Valor según el mercado</dt>
+                      <dd>{cuota(s.referencia.valor)}</dd>
+                    </>
+                  )}
                 </dl>
                 <Aviso tipo="alerta" texto={s.aviso} />
+                {s.referencia && s.referencia.valor < 1 && (
+                  <Aviso tipo="alerta" texto="Paga menos que la cuota justa: según el mercado, a la larga pierdes" />
+                )}
               </article>
             ))}
             {analisis.margenes
@@ -65,10 +78,30 @@ function Resultado({ analisis }: { analisis: Analisis }) {
             <dd>{cuota(analisis.combinada.valor)}</dd>
           </dl>
         ) : (
-          <p>{analisis.combinada_motivo}</p>
+          <p>
+            {analisis.combinada_mercado
+              ? `Sin combinada del modelo: ${analisis.combinada_motivo?.toLowerCase()}.`
+              : analisis.combinada_motivo}
+          </p>
         )}
         {analisis.combinada && analisis.combinada.valor < 1 && (
           <Aviso tipo="alerta" texto="A la larga, esta combinada pierde dinero" />
+        )}
+        {analisis.combinada_mercado && (
+          <>
+            <h3>Según el mercado</h3>
+            <dl className="datos">
+              <dt>Cuota total</dt>
+              <dd>{cuota(analisis.combinada_mercado.cuota_total)}</dd>
+              <dt>Probabilidad de acertar</dt>
+              <dd>{porcentaje(analisis.combinada_mercado.probabilidad)}</dd>
+              <dt>Valor</dt>
+              <dd>{cuota(analisis.combinada_mercado.valor)}</dd>
+            </dl>
+            {analisis.combinada_mercado.valor < 1 && (
+              <Aviso tipo="alerta" texto="Según el mercado, a la larga esta combinada pierde dinero" />
+            )}
+          </>
         )}
       </section>
     </>

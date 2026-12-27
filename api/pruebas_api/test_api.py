@@ -338,6 +338,29 @@ class Cuotas(ApiConBase):
         cuotas.actualizar(consultar=fuente_ficticia(evento))
         self.assertEqual(len(self.pedir("GET", "/matches", 200)), 1)
 
+    def test_cartilla_comparada_con_el_mercado(self):
+        cuotas.actualizar(consultar=fuente_ficticia(evento_ficticio()))
+        [partido] = self.pedir("GET", "/matches?limite=500", 200)
+        local = {"match_id": partido["id"], "mercado": "ganador", "pronostico": "local", "cuota": 1.8}
+        casa = self.casa()["id"]
+        cartilla = self.pedir("POST", "/slips", 201, bookmaker_id=casa, selecciones=[local])
+        analisis = self.pedir("PATCH", f"/slips/{cartilla['id']}", 200, confirmar=True)
+        analisis = self.pedir("POST", f"/slips/{analisis['id']}/analyze", 200)
+        [seleccion] = analisis["selecciones"]
+        self.assertAlmostEqual(seleccion["referencia"]["cuota_justa"], 2)
+        self.assertAlmostEqual(seleccion["referencia"]["valor"], 0.9)
+        self.assertEqual(seleccion["conclusion"], "No hay datos suficientes")
+        self.assertIsNone(analisis["combinada"])
+        self.assertAlmostEqual(analisis["combinada_mercado"]["probabilidad"], 0.5)
+        self.assertAlmostEqual(analisis["combinada_mercado"]["valor"], 0.9)
+
+        sin_cuotas = {**local, "match_id": self.partido(1), "mercado": "ambos_marcan", "pronostico": "si"}
+        otra = self.pedir("POST", "/slips", 201, bookmaker_id=casa, selecciones=[local, sin_cuotas])
+        self.pedir("PATCH", f"/slips/{otra['id']}", 200, confirmar=True)
+        analisis = self.pedir("POST", f"/slips/{otra['id']}/analyze", 200)
+        self.assertIsNone(analisis["selecciones"][1]["referencia"])
+        self.assertIsNone(analisis["combinada_mercado"])
+
     def test_partido_sin_cuotas(self):
         ficha = self.pedir("POST", f"/matches/{self.partido(1)}/analyze", 200)
         self.assertEqual((ficha["referencia"], ficha["referencia_capturada_en"]), ([], None))

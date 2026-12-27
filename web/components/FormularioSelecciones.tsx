@@ -58,8 +58,14 @@ type Propiedades = {
 };
 
 export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alEnviar }: Propiedades) {
-  const { datos: partidos, recargar } = useCarga<Partido[]>("matches");
+  const { datos: partidos, recargar } = useCarga<Partido[]>("matches?limite=500");
   const [filas, setFilas] = useState<Fila[]>(() => iniciales?.map(desde) ?? [vacia(0)]);
+
+  const grupos = new Map<string, Partido[]>();
+  for (const p of partidos ?? []) {
+    const nombre = p.competicion ? `${p.pais}: ${p.competicion}` : "Sin competición";
+    grupos.set(nombre, [...(grupos.get(nombre) ?? []), p]);
+  }
 
   const siguiente = () => Math.max(0, ...filas.map((f) => f.clave)) + 1;
   const cambiar = (clave: number, cambios: Partial<Fila>) =>
@@ -101,10 +107,14 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
                 Partido
                 <select value={fila.match_id} onChange={(e) => cambiar(fila.clave, { match_id: e.target.value })}>
                   <option value="">Sin asignar</option>
-                  {partidos?.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.local} – {p.visita} ({fecha(p.fecha)})
-                    </option>
+                  {[...grupos].map(([nombre, delGrupo]) => (
+                    <optgroup key={nombre} label={nombre}>
+                      {delGrupo.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.local} – {p.visita} ({fecha(p.fecha)})
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </label>

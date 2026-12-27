@@ -51,6 +51,7 @@ export type Analizada = Seleccion & {
   conclusion: string;
   aviso: string | null;
   validada: boolean;
+  referencia: { probabilidad: number; cuota_justa: number; casas: number; valor: number } | null;
 };
 
 export type Analisis = {
@@ -59,6 +60,7 @@ export type Analisis = {
   margenes: { match_id: number; mercado: string; linea: number | null; margen: number; dudoso: boolean }[];
   combinada: { cuota_total: number; probabilidad: number; valor: number } | null;
   combinada_motivo: string | null;
+  combinada_mercado: { cuota_total: number; probabilidad: number; valor: number } | null;
 };
 
 export type Cartilla = {
