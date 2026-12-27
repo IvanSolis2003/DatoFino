@@ -1,0 +1,125 @@
+export type Formato = "decimal" | "americana" | "fraccionaria";
+
+export type Casa = {
+  id: number;
+  nombre: string;
+  pais: string;
+  moneda: string;
+  formato_cuota: Formato;
+  minimo_selecciones: number;
+  autorizada_cl: "si" | "no" | "sin_confirmar";
+  tope_premio: number | null;
+};
+
+export type Competicion = { id: number; nombre: string; pais: string; etapa: number; validada: boolean };
+
+export type Partido = {
+  id: number;
+  local: string;
+  visita: string;
+  fecha: string;
+  competicion: string | null;
+  pais: string | null;
+  validada: boolean;
+};
+
+export type Seleccion = {
+  id: number;
+  match_id: number | null;
+  mercado: string;
+  pronostico: string;
+  linea: number | null;
+  cuota: number;
+  elegida: boolean;
+  local: string | null;
+  visita: string | null;
+  fecha: string | null;
+};
+
+export type Analizada = Seleccion & {
+  probabilidad: number | null;
+  valor: number | null;
+  implicita: number;
+  conclusion: string;
+  aviso: string | null;
+  validada: boolean;
+};
+
+export type Analisis = {
+  advertencia: string | null;
+  selecciones: Analizada[];
+  margenes: { match_id: number; mercado: string; linea: number | null; margen: number; dudoso: boolean }[];
+  combinada: { cuota_total: number; probabilidad: number; valor: number } | null;
+  combinada_motivo: string | null;
+};
+
+export type Cartilla = {
+  id: number;
+  bookmaker_id: number;
+  estado: "borrador" | "confirmada";
+  creado_en: string;
+  selecciones: Seleccion[];
+  analisis: Analisis | null;
+};
+
+export type ResumenCartilla = {
+  id: number;
+  bookmaker_id: number;
+  casa: string;
+  estado: "borrador" | "confirmada";
+  creado_en: string;
+  selecciones: number;
+};
+
+export type Combinada = {
+  selecciones: number[];
+  cuota_total: number;
+  probabilidad: number;
+  valor: number;
+  premio: number;
+  ganancia: number;
+  retorno_esperado: number;
+  monto_sugerido: number | null;
+};
+
+export type Recomendacion = {
+  recomendada: boolean;
+  tamano_destacado: number | null;
+  mensaje: string | null;
+  advertencia: string | null;
+  excluidas: { selection_id: number; motivo: string }[];
+  propuestas: { tamano: number; mayor_valor: Combinada; mayor_probabilidad: Combinada }[];
+};
+
+export type Apuesta = {
+  id: number;
+  slip_id: number;
+  tipo: "papel" | "real";
+  monto: number;
+  moneda: string;
+  cuota_tomada: number;
+  cuota_cierre: number | null;
+  resultado: "pendiente" | "ganada" | "perdida" | "anulada";
+  ganancia: number | null;
+  clv: number | null;
+  creado_en: string;
+};
+
+export type Metricas = Record<
+  "papel" | "real",
+  {
+    apuestas: number;
+    resueltas: number;
+    apostado: number;
+    ganancia: number;
+    retorno: number | null;
+    clv_promedio: number | null;
+  }
+>;
+
+export type Ajustes = {
+  presupuesto_mensual: number | null;
+  valor_minimo: number;
+  modo_papel: boolean;
+  presupuesto_restante: number | null;
+};

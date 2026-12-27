@@ -143,6 +143,20 @@ class Cartillas(ApiConBase):
         cartilla = self.lista_de_dos(nombre="Otra Casa Ficticia")
         self.pedir("POST", "/bets", 422, slip_id=cartilla["id"], monto=1e20)
 
+    def test_lista_cartillas_y_corrige_en_decimal(self):
+        casa = self.casa(formato_cuota="americana")["id"]
+        partido = self.partido(1)
+        seleccion = {"match_id": partido, "mercado": "ganador", "pronostico": "local", "cuota": -200}
+        cartilla = self.cartilla(casa, [seleccion], False)
+        corregida = self.pedir("PATCH", f"/slips/{cartilla['id']}", 200, formato="decimal", confirmar=True,
+                               selecciones=[{**seleccion, "cuota": 1.5}])
+        self.assertAlmostEqual(corregida["selecciones"][0]["cuota"], 1.5)
+        self.assertEqual(corregida["selecciones"][0]["local"], "Local Ficticio 1")
+        listado = self.pedir("GET", "/slips", 200)
+        self.assertEqual(
+            [(c["casa"], c["estado"], c["selecciones"]) for c in listado], [("Casa Ficticia", "confirmada", 1)]
+        )
+
     def test_analisis_con_margen_valor_y_advertencia(self):
         partido = self.partido(1)
         self.predecir(partido, 0.55)

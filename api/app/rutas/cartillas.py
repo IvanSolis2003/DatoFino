@@ -37,6 +37,7 @@ class CartillaNueva(BaseModel):
 class Correccion(BaseModel):
     selecciones: list[SeleccionNueva] | None = Field(None, min_length=1)
     confirmar: bool = False
+    formato: Literal["decimal", "americana", "fraccionaria"] | None = None
 
 
 class Pedido(BaseModel):
@@ -108,7 +109,14 @@ def exigir_confirmada(cartilla):
 def _ver(db, cartilla_id):
     cartilla = cartilla_de(db, cartilla_id)
     selecciones = db.execute(
-        "SELECT * FROM selections WHERE slip_id = %s ORDER BY id", [cartilla_id]
+        """SELECT s.*, l.nombre AS local, v.nombre AS visita, m.fecha
+           FROM selections s
+           LEFT JOIN matches m ON m.id = s.match_id
+           LEFT JOIN competitors l ON l.id = m.local_id
+           LEFT JOIN competitors v ON v.id = m.visita_id
+           WHERE s.slip_id = %s
+           ORDER BY s.id""",
+        [cartilla_id],
     ).fetchall()
     return {**cartilla, "selecciones": selecciones}
 
@@ -118,6 +126,20 @@ def _analisis(db, cartilla):
     ajustes = leer_ajustes(db)
     filas = analisis.selecciones_de(db, cartilla["id"])
     return analisis.analizar(filas, casa, ajustes["valor_minimo"])
+
+
+@rutas.get("/slips")
+def listar():
+    with conectar() as db:
+        return db.execute(
+            """SELECT c.id, c.bookmaker_id, b.nombre AS casa, c.estado, c.creado_en, count(s.id) AS selecciones
+               FROM slips c
+               JOIN bookmakers b ON b.id = c.bookmaker_id
+               LEFT JOIN selections s ON s.slip_id = c.id
+               GROUP BY c.id, b.nombre
+               ORDER BY c.creado_en DESC, c.id DESC
+               LIMIT 100"""
+        ).fetchall()
 
 
 @rutas.post("/slips", status_code=201)
@@ -140,7 +162,7 @@ def corregir(cartilla_id: int, correccion: Correccion):
         if correccion.selecciones is not None:
             casa = casa_de(db, cartilla["bookmaker_id"])
             db.execute("DELETE FROM selections WHERE slip_id = %s", [cartilla_id])
-            _guardar(db, cartilla_id, correccion.selecciones, casa["formato_cuota"])
+            _guardar(db, cartilla_id, correccion.selecciones, correccion.formato or casa["formato_cuota"])
         if correccion.confirmar or correccion.selecciones is not None:
             estado = "confirmada" if correccion.confirmar else "borrador"
             db.execute("UPDATE slips SET estado = %s WHERE id = %s", [estado, cartilla_id])
