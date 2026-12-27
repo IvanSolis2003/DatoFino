@@ -8,7 +8,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 ## Estado
 
 - Fase 0 (verificar datos): pendiente de las claves de las APIs.
-- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. Todavía no hay lectura de capturas.
+- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. La lectura de capturas está construida, sin probar aún con Gemini.
 
 ## Fase 0: revisar cobertura
 
@@ -49,7 +49,7 @@ docker compose exec db psql -U datofino -d datofino -c "UPDATE users SET clave_h
 Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.env` y entrar a `http://IP-DEL-EQUIPO:3000`. La conexión no va cifrada: usarlo solo en una red de confianza.
 
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
-- Las cartillas se ingresan a mano; la lectura de capturas aún no está.
+- Las cartillas se ingresan a mano o desde capturas, si hay `VISION_API_KEY`.
 - El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
 
 ## Partidos y cuotas del mercado
@@ -66,6 +66,12 @@ La ficha del partido muestra la **referencia del mercado**: el promedio de las c
 
 En una cartilla, cada selección de ganador o total de goles con partido asignado muestra además la probabilidad, la cuota justa y el valor según el mercado, y la combinada se calcula igual si todas tienen referencia. No cambia la conclusión del modelo ni el recomendador.
 - Las competiciones parten sin validar y no entran al recomendador.
+
+## Lectura de capturas
+
+Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. `VISION_MODEL` permite cambiar el modelo (por defecto `gemini-3.8-flash`).
+
+Antes de usarla, leer las [condiciones de Gemini](https://ai.google.dev/gemini-api/terms): en el plan gratis Google puede usar lo enviado para mejorar sus productos y lo pueden revisar personas, pide no enviar datos personales y habla de uso profesional o de negocio.
 
 ## Modelo de fútbol
 

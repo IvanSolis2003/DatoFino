@@ -2,9 +2,10 @@
 
 import { FormEvent, useState } from "react";
 
+import { Aviso } from "@/components/Aviso";
 import { NuevoPartido } from "@/components/NuevoPartido";
 import { ETIQUETAS, MERCADOS, PRONOSTICOS, aNumero, fecha } from "@/lib/formato";
-import type { Formato, Partido, Seleccion } from "@/lib/tipos";
+import type { Formato, Leida, Partido, Seleccion } from "@/lib/tipos";
 import { useCarga } from "@/lib/useCarga";
 
 type Fila = {
@@ -15,6 +16,9 @@ type Fila = {
   linea: string;
   cuota: string;
   elegida: boolean;
+  confianza: number | null;
+  texto?: string;
+  avisos?: string[];
 };
 
 export type SeleccionEnviada = {
@@ -24,6 +28,7 @@ export type SeleccionEnviada = {
   linea: number | null;
   cuota: string;
   elegida: boolean;
+  confianza_lectura: number | null;
 };
 
 const CON_LINEA = ["total_goles", "handicap"];
@@ -37,21 +42,25 @@ const vacia = (clave: number, match_id = ""): Fila => ({
   linea: "",
   cuota: "",
   elegida: true,
+  confianza: null,
 });
 
-const desde = (s: Seleccion): Fila => ({
-  clave: s.id,
+const desde = (s: Seleccion | Leida, clave: number): Fila => ({
+  clave,
   match_id: s.match_id ? String(s.match_id) : "",
   mercado: s.mercado,
   pronostico: s.pronostico,
   linea: s.linea === null ? "" : String(s.linea),
   cuota: String(s.cuota),
   elegida: s.elegida,
+  confianza: s.confianza_lectura ?? null,
+  texto: "texto" in s ? s.texto : undefined,
+  avisos: "avisos" in s ? s.avisos : undefined,
 });
 
 type Propiedades = {
   formato: Formato;
-  iniciales?: Seleccion[];
+  iniciales?: (Seleccion | Leida)[];
   accion: string;
   ocupado: boolean;
   alEnviar: (selecciones: SeleccionEnviada[]) => void;
@@ -90,6 +99,7 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
         linea: CON_LINEA.includes(f.mercado) ? aNumero(f.linea) : null,
         cuota: f.cuota.trim(),
         elegida: f.elegida,
+        confianza_lectura: f.confianza,
       })),
     );
   }
@@ -103,6 +113,10 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
           return (
             <fieldset key={fila.clave} className="tarjeta">
               <legend>Selección {indice + 1}</legend>
+              {fila.texto && <p className="suave">Leído: {fila.texto}</p>}
+              {fila.avisos?.map((aviso) => (
+                <Aviso key={aviso} tipo="alerta" texto={aviso} />
+              ))}
               <label>
                 Partido
                 <select value={fila.match_id} onChange={(e) => cambiar(fila.clave, { match_id: e.target.value })}>
@@ -144,7 +158,12 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
               <label>
                 Pronóstico
                 {opciones ? (
-                  <select value={fila.pronostico} onChange={(e) => cambiar(fila.clave, { pronostico: e.target.value })}>
+                  <select
+                    required
+                    value={fila.pronostico}
+                    onChange={(e) => cambiar(fila.clave, { pronostico: e.target.value })}
+                  >
+                    {!fila.pronostico && <option value="">Elige…</option>}
                     {opciones.map((o) => (
                       <option key={o} value={o}>
                         {ETIQUETAS[o]}

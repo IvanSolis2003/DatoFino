@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.main import app
 from ingesta import cuotas
+from lectura import vision
 from migrar import migrar
 
 CLAVE = "clave-ficticia"
@@ -388,6 +389,47 @@ class Cuotas(ApiConBase):
     def test_partido_sin_cuotas(self):
         ficha = self.pedir("POST", f"/matches/{self.partido(1)}/analyze", 200)
         self.assertEqual((ficha["referencia"], ficha["referencia_capturada_en"]), ([], None))
+
+
+class Capturas(ApiConBase):
+    imagen = {"tipo": "image/png", "datos": "iVBORw0KGgo="}
+
+    def test_lee_y_empareja_sin_guardar_nada(self):
+        casa = self.casa()["id"]
+        partido = self.partido(1)
+        lectura = {
+            "casa": "Casa Ficticia",
+            "selecciones": [{
+                "local": "Local Ficticio 1", "visita": "Visita Ficticia 1", "mercado": "ganador",
+                "pronostico": "local", "linea": None, "cuota": "1,80", "formato": "decimal", "confianza": 0.9,
+            }],
+        }
+        with patch.dict(os.environ, VISION_API_KEY="clave-ficticia"), patch.object(vision, "leer", return_value=lectura):
+            self.assertTrue(self.pedir("GET", "/captures", 200)["disponible"])
+            respuesta = self.pedir("POST", "/captures/read", 200, bookmaker_id=casa, imagenes=[self.imagen])
+        [fila] = respuesta["selecciones"]
+        self.assertEqual((fila["match_id"], fila["cuota"], fila["avisos"]), (partido, "1,80", []))
+        self.assertEqual(self.pedir("GET", "/slips", 200), [])
+        elegida = {k: fila[k] for k in ("match_id", "mercado", "pronostico", "linea", "cuota", "confianza_lectura")}
+        cartilla = self.pedir("POST", "/slips", 201, bookmaker_id=casa, selecciones=[elegida])
+        self.assertEqual(cartilla["selecciones"][0]["confianza_lectura"], 0.9)
+
+    def test_rechaza_lo_que_no_sirve(self):
+        casa = self.casa()["id"]
+        with patch.dict(os.environ, VISION_API_KEY=""):
+            self.assertFalse(self.pedir("GET", "/captures", 200)["disponible"])
+            self.pedir("POST", "/captures/read", 503, bookmaker_id=casa, imagenes=[self.imagen])
+        with patch.dict(os.environ, VISION_API_KEY="clave-ficticia"):
+            falsa = {"tipo": "image/png", "datos": "aG9sYQ=="}
+            self.pedir("POST", "/captures/read", 422, bookmaker_id=casa, imagenes=[falsa])
+            self.pedir("POST", "/captures/read", 422, bookmaker_id=casa, imagenes=[self.imagen] * 6)
+            falla = patch.object(vision, "leer", side_effect=vision.SinRespuesta("límite del plan alcanzado"))
+            with falla:
+                self.pedir("POST", "/captures/read", 502, bookmaker_id=casa, imagenes=[self.imagen])
+
+    def test_pide_sesion(self):
+        del self.cliente.headers["Authorization"]
+        self.pedir("GET", "/captures", 401)
 
 
 if __name__ == "__main__":
