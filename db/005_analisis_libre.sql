@@ -1,0 +1,3 @@
+ALTER TABLE slips ALTER COLUMN bookmaker_id DROP NOT NULL;
+
+ALTER TABLE selections ALTER COLUMN cuota DROP NOT NULL;

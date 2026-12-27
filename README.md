@@ -67,6 +67,10 @@ La ficha del partido muestra la **referencia del mercado**: el promedio de las c
 En una cartilla, cada selección de ganador o total de goles con partido asignado muestra además la probabilidad, la cuota justa y el valor según el mercado, y la combinada se calcula igual si todas tienen referencia. No cambia la conclusión del modelo ni el recomendador.
 - Las competiciones parten sin validar y no entran al recomendador.
 
+## Análisis libre
+
+En **Nueva**, sin elegir casa, se analizan selecciones sin cuotas: muestra la probabilidad, la cuota justa y la combinada. Desde ese análisis se puede elegir después una casa, anotar sus cuotas y registrar la apuesta.
+
 ## Lectura de capturas
 
 Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 imágenes (PNG, JPEG o WebP) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; las imágenes no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.

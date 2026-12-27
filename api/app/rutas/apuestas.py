@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app import analisis
 from app.db import DatoInvalido, buscar, conectar
 from app.rutas.ajustes import leer_ajustes
-from app.rutas.cartillas import cartilla_de, casa_de, exigir_confirmada
+from app.rutas.cartillas import cartilla_de, casa_de, exigir_casa, exigir_confirmada
 from app.seguridad import exigir_sesion
 from calculos import cuotas
 
@@ -56,6 +56,7 @@ def crear(nueva: ApuestaNueva, usuario=Depends(exigir_sesion)):
     with conectar() as db:
         cartilla = cartilla_de(db, nueva.slip_id, usuario["id"], bloquear=True)
         exigir_confirmada(cartilla)
+        exigir_casa(cartilla)
         casa = casa_de(db, cartilla["bookmaker_id"])
         filas = analisis.selecciones_de(db, cartilla["id"])
         if nueva.selecciones is None:

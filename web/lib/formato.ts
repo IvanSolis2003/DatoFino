@@ -30,7 +30,7 @@ export const ETIQUETAS: Record<string, string> = {
 };
 
 export const dinero = (valor: number, moneda = "") => `${numeros.format(valor)} ${moneda}`.trim();
-export const cuota = (valor: number) => cuotas.format(valor);
+export const cuota = (valor: number | null) => (valor === null ? "Sin dato" : cuotas.format(valor));
 export const porcentaje = (valor: number | null) => (valor === null ? "Sin dato" : porcentajes.format(valor));
 export const fecha = (valor: string) => fechas.format(new Date(valor));
 export const aNumero = (texto: string) => Number(texto.replace(",", "."));

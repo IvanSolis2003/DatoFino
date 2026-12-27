@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.db import DatoInvalido, conectar
-from app.rutas.cartillas import casa_de
+from app.rutas.cartillas import casa_opcional
 from lectura import procesar, vision
 
 rutas = APIRouter()
@@ -22,7 +22,7 @@ class Imagen(BaseModel):
 
 
 class Captura(BaseModel):
-    bookmaker_id: int
+    bookmaker_id: int | None = None
     imagenes: list[Imagen] = Field(min_length=1, max_length=5)
 
 
@@ -49,7 +49,7 @@ def leer(captura: Captura):
         raise HTTPException(503, "Falta VISION_API_KEY en .env")
     _validar(captura.imagenes)
     with conectar() as db:
-        casa = casa_de(db, captura.bookmaker_id)
+        casa = casa_opcional(db, captura.bookmaker_id)
         partidos = db.execute(
             """SELECT m.id, l.nombre AS local, v.nombre AS visita
                FROM matches m
@@ -59,7 +59,7 @@ def leer(captura: Captura):
         ).fetchall()
     try:
         lectura = vision.leer([imagen.model_dump() for imagen in captura.imagenes])
-        selecciones = procesar.preparar(lectura, casa["formato_cuota"], partidos)
+        selecciones = procesar.preparar(lectura, casa["formato_cuota"] if casa else "decimal", partidos)
     except (vision.SinRespuesta, ValueError) as error:
         raise HTTPException(502, f"No se pudo leer la captura ({error})") from None
     leida = lectura.get("casa")
