@@ -2,15 +2,34 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { FormEvent } from "react";
+import { FormEvent, useState } from "react";
 
 import { Aviso } from "@/components/Aviso";
 import { FormularioSelecciones, SeleccionEnviada } from "@/components/FormularioSelecciones";
 import { pedir } from "@/lib/api";
 import { MERCADOS, aNumero, cuota, describir, encuentro, fecha, porcentaje } from "@/lib/formato";
-import type { Analisis, Cartilla } from "@/lib/tipos";
+import type { Analisis, Cartilla, Casa, Conjunta } from "@/lib/tipos";
 import { useAccion } from "@/lib/useAccion";
 import { useCarga } from "@/lib/useCarga";
+
+function Cifras({ total }: { total: Conjunta }) {
+  return (
+    <dl className="datos">
+      <dt>Probabilidad de acertar</dt>
+      <dd>{porcentaje(total.probabilidad)}</dd>
+      <dt>Cuota justa</dt>
+      <dd>{cuota(total.cuota_justa)}</dd>
+      {total.cuota_total !== null && (
+        <>
+          <dt>Cuota total</dt>
+          <dd>{cuota(total.cuota_total)}</dd>
+          <dt>Valor</dt>
+          <dd>{cuota(total.valor)}</dd>
+        </>
+      )}
+    </dl>
+  );
+}
 
 function Resultado({ analisis }: { analisis: Analisis }) {
   const partidos = [...new Set(analisis.selecciones.map((s) => s.match_id))];
@@ -28,30 +47,44 @@ function Resultado({ analisis }: { analisis: Analisis }) {
                 <strong>{describir(s)}</strong>
                 {s.elegida && <span className="suave"> · en la combinada</span>}
                 <dl className="datos">
-                  <dt>Cuota</dt>
-                  <dd>{cuota(s.cuota)}</dd>
                   <dt>Probabilidad del modelo</dt>
                   <dd>{porcentaje(s.probabilidad)}</dd>
-                  <dt>Probabilidad implícita</dt>
-                  <dd>{porcentaje(s.implicita)}</dd>
-                  <dt>Valor del modelo</dt>
-                  <dd>{s.valor === null ? "Sin dato" : cuota(s.valor)}</dd>
-                  <dt>Conclusión del modelo</dt>
-                  <dd>{s.conclusion}</dd>
+                  {s.cuota !== null && (
+                    <>
+                      <dt>Cuota</dt>
+                      <dd>{cuota(s.cuota)}</dd>
+                      <dt>Probabilidad implícita</dt>
+                      <dd>{porcentaje(s.implicita)}</dd>
+                      <dt>Valor del modelo</dt>
+                      <dd>{cuota(s.valor)}</dd>
+                      <dt>Conclusión del modelo</dt>
+                      <dd>{s.conclusion}</dd>
+                    </>
+                  )}
                   {s.referencia && (
                     <>
                       <dt>Probabilidad según el mercado</dt>
                       <dd>{porcentaje(s.referencia.probabilidad)}</dd>
                       <dt>Cuota justa ({s.referencia.casas} casas)</dt>
                       <dd>{cuota(s.referencia.cuota_justa)}</dd>
-                      <dt>Valor según el mercado</dt>
-                      <dd>{cuota(s.referencia.valor)}</dd>
+                      {s.referencia.valor !== null && (
+                        <>
+                          <dt>Valor según el mercado</dt>
+                          <dd>{cuota(s.referencia.valor)}</dd>
+                        </>
+                      )}
                     </>
                   )}
                 </dl>
                 <Aviso tipo="alerta" texto={s.aviso} />
-                {s.referencia && s.referencia.valor < 1 && (
+                {s.referencia && s.referencia.valor !== null && s.referencia.valor < 1 && (
                   <Aviso tipo="alerta" texto="Paga menos que la cuota justa: según el mercado, a la larga pierdes" />
+                )}
+                {s.referencia && s.cuota === null && (
+                  <p className="suave">Solo conviene si una casa paga más de {cuota(s.referencia.cuota_justa)}.</p>
+                )}
+                {!s.referencia && s.cuota === null && s.probabilidad === null && (
+                  <p className="suave">No hay datos para esta selección.</p>
                 )}
               </article>
             ))}
@@ -69,14 +102,7 @@ function Resultado({ analisis }: { analisis: Analisis }) {
       <section className="tarjeta">
         <h2>Combinada</h2>
         {analisis.combinada ? (
-          <dl className="datos">
-            <dt>Cuota total</dt>
-            <dd>{cuota(analisis.combinada.cuota_total)}</dd>
-            <dt>Probabilidad de acertar</dt>
-            <dd>{porcentaje(analisis.combinada.probabilidad)}</dd>
-            <dt>Valor</dt>
-            <dd>{cuota(analisis.combinada.valor)}</dd>
-          </dl>
+          <Cifras total={analisis.combinada} />
         ) : (
           <p>
             {analisis.combinada_mercado
@@ -84,21 +110,14 @@ function Resultado({ analisis }: { analisis: Analisis }) {
               : analisis.combinada_motivo}
           </p>
         )}
-        {analisis.combinada && analisis.combinada.valor < 1 && (
+        {analisis.combinada && analisis.combinada.valor !== null && analisis.combinada.valor < 1 && (
           <Aviso tipo="alerta" texto="A la larga, esta combinada pierde dinero" />
         )}
         {analisis.combinada_mercado && (
           <>
             <h3>Según el mercado</h3>
-            <dl className="datos">
-              <dt>Cuota total</dt>
-              <dd>{cuota(analisis.combinada_mercado.cuota_total)}</dd>
-              <dt>Probabilidad de acertar</dt>
-              <dd>{porcentaje(analisis.combinada_mercado.probabilidad)}</dd>
-              <dt>Valor</dt>
-              <dd>{cuota(analisis.combinada_mercado.valor)}</dd>
-            </dl>
-            {analisis.combinada_mercado.valor < 1 && (
+            <Cifras total={analisis.combinada_mercado} />
+            {analisis.combinada_mercado.valor !== null && analisis.combinada_mercado.valor < 1 && (
               <Aviso tipo="alerta" texto="Según el mercado, a la larga esta combinada pierde dinero" />
             )}
           </>
@@ -113,12 +132,22 @@ export default function DetalleCartilla() {
   const router = useRouter();
   const { datos: cartilla, error: errorCarga, recargar } = useCarga<Cartilla>(`slips/${id}`);
   const { error, ocupado, ejecutar } = useAccion();
+  const { datos: casas } = useCarga<Casa[]>("bookmakers");
+  const [casaElegida, setCasaElegida] = useState("");
 
   if (!cartilla) return <Aviso tipo={errorCarga ? "error" : "info"} texto={errorCarga ?? "Cargando…"} />;
 
   const corregir = (selecciones: unknown, confirmar: boolean) =>
     ejecutar(async () => {
       await pedir(`slips/${id}`, "PATCH", { selecciones, confirmar, formato: "decimal" });
+      await recargar();
+    });
+
+  const libre = cartilla.bookmaker_id === null;
+
+  const asignarCasa = () =>
+    ejecutar(async () => {
+      await pedir(`slips/${id}`, "PATCH", { bookmaker_id: Number(casaElegida) });
       await recargar();
     });
 
@@ -139,10 +168,16 @@ export default function DetalleCartilla() {
     return (
       <>
         <h1>Revisar cartilla</h1>
-        <p className="suave">Las cuotas ya están en formato decimal. Nada se analiza sin tu confirmación.</p>
+        <p className="suave">
+          {libre
+            ? "Análisis libre: las cuotas son opcionales."
+            : cartilla.selecciones.some((s) => s.cuota === null)
+              ? "Anota las cuotas de tu casa en formato decimal. Nada se analiza sin tu confirmación."
+              : "Las cuotas ya están en formato decimal. Nada se analiza sin tu confirmación."}
+        </p>
         <Aviso texto={error} />
         <FormularioSelecciones
-          formato="decimal"
+          formato={libre ? null : "decimal"}
           iniciales={cartilla.selecciones}
           accion="Confirmar"
           ocupado={ocupado}
@@ -154,13 +189,15 @@ export default function DetalleCartilla() {
 
   return (
     <>
-      <h1>Análisis</h1>
+      <h1>{libre ? "Análisis libre" : "Análisis"}</h1>
       <Aviso texto={error} />
       {cartilla.analisis && <Resultado analisis={cartilla.analisis} />}
       <div className="acciones">
-        <Link className="boton" href={`/cartillas/${id}/recomendar`}>
-          Recomendar combinadas
-        </Link>
+        {!libre && (
+          <Link className="boton" href={`/cartillas/${id}/recomendar`}>
+            Recomendar combinadas
+          </Link>
+        )}
         <button
           type="button"
           className="secundario"
@@ -182,6 +219,33 @@ export default function DetalleCartilla() {
           Corregir
         </button>
       </div>
+      {libre ? (
+        <section className="tarjeta">
+          <h2>¿Vas a apostar?</h2>
+          {casas?.length ? (
+            <>
+              <label>
+                Casa
+                <select value={casaElegida} onChange={(e) => setCasaElegida(e.target.value)}>
+                  <option value="">Elige…</option>
+                  {casas.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" disabled={ocupado || !casaElegida} onClick={asignarCasa}>
+                Anotar sus cuotas
+              </button>
+            </>
+          ) : (
+            <p className="suave">
+              Para comparar precios y registrar la apuesta, agrega la casa en <Link href="/ajustes">Ajustes</Link>.
+            </p>
+          )}
+        </section>
+      ) : (
       <form className="tarjeta" onSubmit={apostar}>
         <h2>Registrar apuesta</h2>
         <label>
@@ -200,6 +264,7 @@ export default function DetalleCartilla() {
           Registrar
         </button>
       </form>
+      )}
     </>
   );
 }

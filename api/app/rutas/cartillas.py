@@ -16,6 +16,8 @@ rutas = APIRouter()
 
 SIN_VALIDAR = "Competición sin validar"
 INICIADO = "El partido ya comenzó"
+FALTA_CUOTA = "Con una casa elegida, cada selección necesita su cuota"
+FALTA_CASA = "Elige una casa para este análisis"
 
 
 class SeleccionNueva(BaseModel):
@@ -25,17 +27,18 @@ class SeleccionNueva(BaseModel):
     mercado: str = Field(min_length=1)
     pronostico: str = Field(min_length=1)
     linea: float | None = None
-    cuota: float | str
+    cuota: float | str | None = None
     confianza_lectura: float | None = Field(None, ge=0, le=1)
     elegida: bool = True
 
 
 class CartillaNueva(BaseModel):
-    bookmaker_id: int
+    bookmaker_id: int | None = None
     selecciones: list[SeleccionNueva] = Field(min_length=1)
 
 
 class Correccion(BaseModel):
+    bookmaker_id: int | None = None
     selecciones: list[SeleccionNueva] | None = Field(None, min_length=1)
     confirmar: bool = False
     formato: Literal["decimal", "americana", "fraccionaria"] | None = None
@@ -73,9 +76,14 @@ def _validar(seleccion):
         raise DatoInvalido(f"El mercado {seleccion.mercado} necesita línea")
 
 
-def _guardar(db, cartilla_id, selecciones, formato):
+def _guardar(db, cartilla_id, selecciones, casa, formato=None):
     for seleccion in selecciones:
         _validar(seleccion)
+        cuota = None
+        if seleccion.cuota not in (None, ""):
+            cuota = a_decimal(seleccion.cuota, formato or (casa["formato_cuota"] if casa else "decimal"))
+        elif casa:
+            raise DatoInvalido(FALTA_CUOTA)
         db.execute(
             """INSERT INTO selections
                    (slip_id, match_id, mercado, pronostico, linea, cuota, confianza_lectura, elegida)
@@ -86,7 +94,7 @@ def _guardar(db, cartilla_id, selecciones, formato):
                 seleccion.mercado,
                 seleccion.pronostico,
                 seleccion.linea,
-                a_decimal(seleccion.cuota, formato),
+                cuota,
                 seleccion.confianza_lectura,
                 seleccion.elegida,
             ],
@@ -100,6 +108,15 @@ def cartilla_de(db, cartilla_id, usuario_id, bloquear=False):
 
 def casa_de(db, casa_id):
     return buscar(db, "SELECT * FROM bookmakers WHERE id = %s", [casa_id], "Casa no encontrada")
+
+
+def casa_opcional(db, casa_id):
+    return None if casa_id is None else casa_de(db, casa_id)
+
+
+def exigir_casa(cartilla):
+    if cartilla["bookmaker_id"] is None:
+        raise Conflicto(FALTA_CASA)
 
 
 def exigir_confirmada(cartilla):
@@ -123,7 +140,7 @@ def _ver(db, cartilla_id, usuario_id):
 
 
 def _analisis(db, cartilla):
-    casa = casa_de(db, cartilla["bookmaker_id"])
+    casa = casa_opcional(db, cartilla["bookmaker_id"])
     ajustes = leer_ajustes(db, cartilla["user_id"])
     filas = analisis.selecciones_de(db, cartilla["id"])
     partidos = {fila["match_id"] for fila in filas if fila["match_id"]}
@@ -135,9 +152,9 @@ def _analisis(db, cartilla):
 def listar(usuario=Depends(exigir_sesion)):
     with conectar() as db:
         return db.execute(
-            """SELECT c.id, c.bookmaker_id, b.nombre AS casa, c.estado, c.creado_en, count(s.id) AS selecciones
+            """SELECT c.id, c.bookmaker_id, coalesce(b.nombre, 'Análisis libre') AS casa, c.estado, c.creado_en, count(s.id) AS selecciones
                FROM slips c
-               JOIN bookmakers b ON b.id = c.bookmaker_id
+               LEFT JOIN bookmakers b ON b.id = c.bookmaker_id
                LEFT JOIN selections s ON s.slip_id = c.id
                WHERE c.user_id = %s
                GROUP BY c.id, b.nombre
@@ -150,11 +167,12 @@ def listar(usuario=Depends(exigir_sesion)):
 @rutas.post("/slips", status_code=201)
 def crear(cartilla: CartillaNueva, usuario=Depends(exigir_sesion)):
     with conectar() as db:
-        casa = casa_de(db, cartilla.bookmaker_id)
+        casa = casa_opcional(db, cartilla.bookmaker_id)
         fila = db.execute(
-            "INSERT INTO slips (bookmaker_id, user_id) VALUES (%s, %s) RETURNING id", [casa["id"], usuario["id"]]
+            "INSERT INTO slips (bookmaker_id, user_id) VALUES (%s, %s) RETURNING id",
+            [cartilla.bookmaker_id, usuario["id"]],
         ).fetchone()
-        _guardar(db, fila["id"], cartilla.selecciones, casa["formato_cuota"])
+        _guardar(db, fila["id"], cartilla.selecciones, casa)
         return _ver(db, fila["id"], usuario["id"])
 
 
@@ -164,13 +182,17 @@ def corregir(cartilla_id: int, correccion: Correccion, usuario=Depends(exigir_se
         cartilla = cartilla_de(db, cartilla_id, usuario["id"], bloquear=True)
         if db.execute("SELECT 1 FROM bets WHERE slip_id = %s", [cartilla_id]).fetchone():
             raise Conflicto("La cartilla ya tiene apuestas y no se puede modificar")
+        casa_id = correccion.bookmaker_id or cartilla["bookmaker_id"]
+        casa = casa_opcional(db, casa_id)
         if correccion.selecciones is not None:
-            casa = casa_de(db, cartilla["bookmaker_id"])
             db.execute("DELETE FROM selections WHERE slip_id = %s", [cartilla_id])
-            _guardar(db, cartilla_id, correccion.selecciones, correccion.formato or casa["formato_cuota"])
-        if correccion.confirmar or correccion.selecciones is not None:
+            _guardar(db, cartilla_id, correccion.selecciones, casa, correccion.formato)
+        sin_cuota = "SELECT 1 FROM selections WHERE slip_id = %s AND cuota IS NULL"
+        if casa and correccion.confirmar and db.execute(sin_cuota, [cartilla_id]).fetchone():
+            raise DatoInvalido(FALTA_CUOTA)
+        if correccion.confirmar or correccion.selecciones is not None or correccion.bookmaker_id is not None:
             estado = "confirmada" if correccion.confirmar else "borrador"
-            db.execute("UPDATE slips SET estado = %s WHERE id = %s", [estado, cartilla_id])
+            db.execute("UPDATE slips SET estado = %s, bookmaker_id = %s WHERE id = %s", [estado, casa_id, cartilla_id])
         return _ver(db, cartilla_id, usuario["id"])
 
 
@@ -205,6 +227,7 @@ def proponer(cartilla_id: int, pedido: Pedido, usuario=Depends(exigir_sesion)):
     with conectar() as db:
         cartilla = cartilla_de(db, cartilla_id, usuario["id"])
         exigir_confirmada(cartilla)
+        exigir_casa(cartilla)
         casa = casa_de(db, cartilla["bookmaker_id"])
         ajustes = leer_ajustes(db, usuario["id"])
         filas = analisis.selecciones_de(db, cartilla_id)

@@ -432,5 +432,48 @@ class Capturas(ApiConBase):
         self.pedir("GET", "/captures", 401)
 
 
+class AnalisisLibre(ApiConBase):
+    def libre(self, **extra):
+        cuotas.actualizar(consultar=fuente_ficticia(evento_ficticio()))
+        [partido] = self.pedir("GET", "/matches", 200)
+        seleccion = {"match_id": partido["id"], "mercado": "ganador", "pronostico": "local", **extra}
+        cartilla = self.pedir("POST", "/slips", 201, selecciones=[seleccion])
+        self.pedir("PATCH", f"/slips/{cartilla['id']}", 200, confirmar=True)
+        return cartilla["id"], seleccion
+
+    def test_sin_casa_ni_cuota(self):
+        cartilla, _ = self.libre()
+        analisis = self.pedir("GET", f"/slips/{cartilla}", 200)["analisis"]
+        [seleccion] = analisis["selecciones"]
+        self.assertEqual((seleccion["cuota"], seleccion["implicita"], seleccion["valor"]), (None, None, None))
+        self.assertEqual(seleccion["conclusion"], "Sin cuota para comparar")
+        self.assertAlmostEqual(seleccion["referencia"]["cuota_justa"], 2)
+        self.assertIsNone(seleccion["referencia"]["valor"])
+        total = analisis["combinada_mercado"]
+        self.assertAlmostEqual(total["cuota_justa"], 2)
+        self.assertEqual((total["cuota_total"], total["valor"]), (None, None))
+        self.assertEqual(analisis["margenes"], [])
+        self.assertEqual(self.pedir("GET", "/slips", 200)[0]["casa"], "Análisis libre")
+
+    def test_sin_casa_no_se_apuesta_ni_se_recomienda(self):
+        cartilla, _ = self.libre(cuota=1.8)
+        self.pedir("POST", "/bets", 409, slip_id=cartilla, monto=1000)
+        self.pedir("POST", f"/slips/{cartilla}/recommend", 409, monto=1000)
+
+    def test_pasar_el_analisis_a_una_casa(self):
+        cartilla, seleccion = self.libre()
+        casa = self.casa()["id"]
+        cambiada = self.pedir("PATCH", f"/slips/{cartilla}", 200, bookmaker_id=casa)
+        self.assertEqual((cambiada["estado"], cambiada["bookmaker_id"]), ("borrador", casa))
+        self.pedir("PATCH", f"/slips/{cartilla}", 422, confirmar=True)
+        self.pedir("PATCH", f"/slips/{cartilla}", 422, selecciones=[seleccion])
+        self.pedir("PATCH", f"/slips/{cartilla}", 200, selecciones=[{**seleccion, "cuota": 1.8}], confirmar=True)
+        self.pedir("POST", "/bets", 201, slip_id=cartilla, monto=1000)
+
+    def test_con_casa_la_cuota_es_obligatoria(self):
+        seleccion = {"match_id": self.partido(1), "mercado": "ganador", "pronostico": "local"}
+        self.pedir("POST", "/slips", 422, bookmaker_id=self.casa()["id"], selecciones=[seleccion])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -26,7 +26,7 @@ export type SeleccionEnviada = {
   mercado: string;
   pronostico: string;
   linea: number | null;
-  cuota: string;
+  cuota: string | null;
   elegida: boolean;
   confianza_lectura: number | null;
 };
@@ -51,7 +51,7 @@ const desde = (s: Seleccion | Leida, clave: number): Fila => ({
   mercado: s.mercado,
   pronostico: s.pronostico,
   linea: s.linea === null ? "" : String(s.linea),
-  cuota: String(s.cuota),
+  cuota: s.cuota === null ? "" : String(s.cuota),
   elegida: s.elegida,
   confianza: s.confianza_lectura ?? null,
   texto: "texto" in s ? s.texto : undefined,
@@ -59,7 +59,7 @@ const desde = (s: Seleccion | Leida, clave: number): Fila => ({
 });
 
 type Propiedades = {
-  formato: Formato;
+  formato: Formato | null;
   iniciales?: (Seleccion | Leida)[];
   accion: string;
   ocupado: boolean;
@@ -97,7 +97,7 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
         mercado: f.mercado.trim(),
         pronostico: f.pronostico.trim(),
         linea: CON_LINEA.includes(f.mercado) ? aNumero(f.linea) : null,
-        cuota: f.cuota.trim(),
+        cuota: f.cuota.trim() || null,
         elegida: f.elegida,
         confianza_lectura: f.confianza,
       })),
@@ -192,11 +192,11 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
                 </label>
               )}
               <label>
-                Cuota ({formato})
+                {formato ? `Cuota (${formato})` : "Cuota (opcional, decimal)"}
                 <input
-                  required
-                  inputMode={formato === "decimal" ? "decimal" : "text"}
-                  placeholder={EJEMPLOS[formato]}
+                  required={formato !== null}
+                  inputMode={formato === null || formato === "decimal" ? "decimal" : "text"}
+                  placeholder={EJEMPLOS[formato ?? "decimal"]}
                   value={fila.cuota}
                   onChange={(e) => cambiar(fila.clave, { cuota: e.target.value })}
                 />

@@ -8,7 +8,7 @@ import { Imagen, reducir } from "@/lib/imagenes";
 import type { Lectura } from "@/lib/tipos";
 import { useAccion } from "@/lib/useAccion";
 
-type Propiedades = { casaId: number; alLeer: (lectura: Lectura, imagenes: Imagen[]) => void };
+type Propiedades = { casaId: number | null; alLeer: (lectura: Lectura, imagenes: Imagen[]) => void };
 
 export function LecturaCaptura({ casaId, alLeer }: Propiedades) {
   const { error, ocupado, ejecutar } = useAccion();

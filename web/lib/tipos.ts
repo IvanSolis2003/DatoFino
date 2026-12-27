@@ -37,7 +37,7 @@ export type Seleccion = {
   mercado: string;
   pronostico: string;
   linea: number | null;
-  cuota: number;
+  cuota: number | null;
   elegida: boolean;
   confianza_lectura?: number | null;
   local: string | null;
@@ -62,25 +62,32 @@ export type Lectura = { casa_leida: string | null; selecciones: Leida[] };
 export type Analizada = Seleccion & {
   probabilidad: number | null;
   valor: number | null;
-  implicita: number;
+  implicita: number | null;
   conclusion: string;
   aviso: string | null;
   validada: boolean;
-  referencia: { probabilidad: number; cuota_justa: number; casas: number; valor: number } | null;
+  referencia: { probabilidad: number; cuota_justa: number; casas: number; valor: number | null } | null;
+};
+
+export type Conjunta = {
+  cuota_total: number | null;
+  probabilidad: number;
+  cuota_justa: number | null;
+  valor: number | null;
 };
 
 export type Analisis = {
   advertencia: string | null;
   selecciones: Analizada[];
   margenes: { match_id: number; mercado: string; linea: number | null; margen: number; dudoso: boolean }[];
-  combinada: { cuota_total: number; probabilidad: number; valor: number } | null;
+  combinada: Conjunta | null;
   combinada_motivo: string | null;
-  combinada_mercado: { cuota_total: number; probabilidad: number; valor: number } | null;
+  combinada_mercado: Conjunta | null;
 };
 
 export type Cartilla = {
   id: number;
-  bookmaker_id: number;
+  bookmaker_id: number | null;
   estado: "borrador" | "confirmada";
   creado_en: string;
   selecciones: Seleccion[];
@@ -89,7 +96,7 @@ export type Cartilla = {
 
 export type ResumenCartilla = {
   id: number;
-  bookmaker_id: number;
+  bookmaker_id: number | null;
   casa: string;
   estado: "borrador" | "confirmada";
   creado_en: string;

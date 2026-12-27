@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from calculos import cuotas, mercado
-from calculos.combinadas import Seleccion, resumir
+from calculos.combinadas import Seleccion, probabilidad as probabilidad_conjunta, resumir
 
 RESULTADOS_POR_MERCADO = {
     "ganador": {"local", "empate", "visita"},
@@ -12,6 +12,7 @@ RESULTADOS_POR_MERCADO = {
 MERCADOS_CON_LINEA = {"total_goles", "handicap"}
 MERCADOS_CON_MARGEN = {"ganador", "total_goles", "ambos_marcan"}
 SIN_DATOS = "No hay datos suficientes"
+SIN_CUOTA = "Sin cuota para comparar"
 PIERDE = "A la larga, esta selección pierde dinero"
 NO_AUTORIZADA = "Esta casa no está autorizada en Chile"
 
@@ -65,7 +66,7 @@ def segun_mercado(fila, referencias):
                 "probabilidad": opcion["probabilidad"],
                 "cuota_justa": opcion["cuota_justa"],
                 "casas": opcion["casas"],
-                "valor": cuotas.valor(opcion["probabilidad"], fila["cuota"]),
+                "valor": None if fila["cuota"] is None else cuotas.valor(opcion["probabilidad"], fila["cuota"]),
             }
     return None
 
@@ -83,7 +84,7 @@ def conclusion(valor, valor_minimo):
 def margenes(filas):
     mercados = {}
     for fila in filas:
-        if fila["match_id"] and fila["mercado"] in MERCADOS_CON_MARGEN:
+        if fila["match_id"] and fila["cuota"] is not None and fila["mercado"] in MERCADOS_CON_MARGEN:
             llave = (fila["match_id"], fila["mercado"], fila["linea"])
             mercados.setdefault(llave, {})[fila["pronostico"]] = fila["cuota"]
     resultado = []
@@ -109,14 +110,14 @@ def combinada(filas):
         return None, "No se permiten dos selecciones del mismo partido"
     if any(f["probabilidad"] is None for f in elegidas):
         return None, SIN_DATOS
-    resumen = resumir(
-        [Seleccion(clave_partido(f), f["pronostico"], f["cuota"], f["probabilidad"]) for f in elegidas],
-        1,
-    )
+    selecciones = [Seleccion(clave_partido(f), f["pronostico"], f["cuota"], f["probabilidad"]) for f in elegidas]
+    acierto = probabilidad_conjunta(selecciones)
+    resumen = resumir(selecciones, 1) if all(f["cuota"] is not None for f in elegidas) else None
     return {
-        "cuota_total": resumen.cuota_total,
-        "probabilidad": resumen.probabilidad,
-        "valor": resumen.valor,
+        "cuota_total": resumen and resumen.cuota_total,
+        "probabilidad": acierto,
+        "cuota_justa": 1 / acierto if acierto else None,
+        "valor": resumen and resumen.valor,
     }, None
 
 
@@ -124,12 +125,13 @@ def analizar(filas, casa, valor_minimo, referencias):
     selecciones = []
     for fila in filas:
         probabilidad = fila["probabilidad"]
-        valor = None if probabilidad is None else cuotas.valor(probabilidad, fila["cuota"])
+        cuota = fila["cuota"]
+        valor = None if probabilidad is None or cuota is None else cuotas.valor(probabilidad, cuota)
         selecciones.append({
             **{k: v for k, v in fila.items() if k != "iniciado"},
-            "implicita": cuotas.probabilidad_implicita(fila["cuota"]),
+            "implicita": None if cuota is None else cuotas.probabilidad_implicita(cuota),
             "valor": valor,
-            "conclusion": conclusion(valor, valor_minimo),
+            "conclusion": SIN_CUOTA if cuota is None else conclusion(valor, valor_minimo),
             "aviso": PIERDE if valor is not None and valor < 1 else None,
             "referencia": segun_mercado(fila, referencias),
         })
@@ -138,7 +140,7 @@ def analizar(filas, casa, valor_minimo, referencias):
         [{**s, "probabilidad": s["referencia"] and s["referencia"]["probabilidad"]} for s in selecciones]
     )
     return {
-        "advertencia": NO_AUTORIZADA if casa["autorizada_cl"] == "no" else None,
+        "advertencia": NO_AUTORIZADA if casa and casa["autorizada_cl"] == "no" else None,
         "selecciones": selecciones,
         "margenes": margenes(filas),
         "combinada": total,
