@@ -16,13 +16,13 @@ export function LecturaCaptura({ casaId, alLeer }: Propiedades) {
 
   function leer() {
     ejecutar(async () => {
-      if (archivos.length > 5) throw new Error("Sube 5 imágenes como máximo");
+      if (archivos.length > 5) throw new Error("Sube 5 archivos como máximo");
       const imagenes = await Promise.all(archivos.map(reducir));
       const lectura = await pedir<Lectura>("captures/read", "POST", {
         bookmaker_id: casaId,
         imagenes: imagenes.map(({ tipo, datos }) => ({ tipo, datos })),
       });
-      if (!lectura.selecciones.length) throw new Error("No se encontraron cuotas en las imágenes");
+      if (!lectura.selecciones.length) throw new Error("No se encontraron cuotas en los archivos");
       alLeer(lectura, imagenes);
     });
   }
@@ -31,21 +31,21 @@ export function LecturaCaptura({ casaId, alLeer }: Propiedades) {
     <section className="tarjeta">
       <h2>Leer desde captura</h2>
       <p className="suave">
-        La imagen se envía a Google (Gemini). En el plan gratis puede usarla para mejorar sus productos y la pueden
-        revisar personas: recorta antes tu nombre y tu saldo.
+        El archivo se envía a Google (Gemini). En el plan gratis puede usarlo para mejorar sus productos y lo pueden
+        revisar personas: quita antes tu nombre y tu saldo. Un PDF de la página completa suele incluirlos.
       </p>
       <label>
-        Capturas (hasta 5)
+        Capturas o PDF (hasta 5)
         <input
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept="image/png,image/jpeg,image/webp,application/pdf"
           multiple
           onChange={(e) => setArchivos(Array.from(e.target.files ?? []))}
         />
       </label>
       <Aviso texto={error} />
       <button type="button" disabled={ocupado || !archivos.length} onClick={leer}>
-        {ocupado ? "Leyendo…" : "Leer capturas"}
+        {ocupado ? "Leyendo…" : "Leer"}
       </button>
       {ocupado && <p className="suave">Puede tardar hasta un par de minutos. No cierres la pantalla.</p>}
     </section>

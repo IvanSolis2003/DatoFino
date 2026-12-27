@@ -92,7 +92,8 @@ class Vision(unittest.TestCase):
             return io.BytesIO(json.dumps(respuesta).encode())
 
         with patch.dict(os.environ, VISION_API_KEY="clave-ficticia"), patch("urllib.request.urlopen", abrir):
-            return vision.leer([{"tipo": "image/png", "datos": "aGVsbG8="}]), recibido
+            archivos = [{"tipo": "image/png", "datos": "aGVsbG8="}, {"tipo": "application/pdf", "datos": "JVBERi0="}]
+            return vision.leer(archivos), recibido
 
     def test_envia_sin_guardar_y_lee_la_respuesta(self):
         partes = [{"type": "text", "text": '{"casa": null, '}, {"type": "text", "text": '"selecciones": []}'}]
@@ -102,6 +103,7 @@ class Vision(unittest.TestCase):
         self.assertIs(recibido["cuerpo"]["store"], False)
         self.assertNotIn("clave-ficticia", recibido["url"])
         self.assertEqual(recibido["cuerpo"]["input"][1]["mime_type"], "image/png")
+        self.assertEqual([parte["type"] for parte in recibido["cuerpo"]["input"]], ["text", "image", "document"])
 
     def test_muestra_el_motivo_del_rechazo(self):
         cuerpo = io.BytesIO(json.dumps([{"error": {"message": "API key not valid"}}]).encode())

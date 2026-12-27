@@ -68,17 +68,23 @@ export default function NuevaCartilla() {
             tipo="info"
             texto={lectura.casa_leida && `La captura parece de ${lectura.casa_leida}. Revisa la casa elegida.`}
           />
-          {lectura.imagenes.map((imagen, indice) => (
-            <Image
-              key={indice}
-              src={imagen.vista}
-              alt={`Captura ${indice + 1}`}
-              width={imagen.ancho}
-              height={imagen.alto}
-              unoptimized
-              style={{ width: "100%", height: "auto" }}
-            />
-          ))}
+          {lectura.imagenes.map((imagen, indice) =>
+            imagen.tipo === "application/pdf" ? (
+              <a key={indice} href={imagen.vista} target="_blank" rel="noreferrer">
+                Abrir el PDF {indice + 1}
+              </a>
+            ) : (
+              <Image
+                key={indice}
+                src={imagen.vista}
+                alt={`Captura ${indice + 1}`}
+                width={imagen.ancho}
+                height={imagen.alto}
+                unoptimized
+                style={{ width: "100%", height: "auto" }}
+              />
+            ),
+          )}
           <p className="suave">Corrige lo necesario y marca las que van en tu combinada.</p>
         </>
       )}
