@@ -25,6 +25,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Falta ADMIN_EMAIL en .env}
       APP_SECRET: ${APP_SECRET:?Falta APP_SECRET en .env}
       ODDS_API_KEY: ${ODDS_API_KEY:-}
+      VISION_API_KEY: ${VISION_API_KEY:-}
+      VISION_MODEL: ${VISION_MODEL:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app import seguridad
 from app.db import Conflicto, DatoInvalido, NoEncontrado
-from app.rutas import ajustes, apuestas, cartillas, casas, cuotas, metricas, partidos
+from app.rutas import ajustes, apuestas, capturas, cartillas, casas, cuotas, metricas, partidos
 
 ERRORES = {
     NoEncontrado: (404, None),
@@ -44,5 +44,5 @@ def salud():
 
 
 app.include_router(seguridad.rutas)
-for modulo in (casas, partidos, cuotas, cartillas, apuestas, ajustes, metricas):
+for modulo in (casas, partidos, cuotas, capturas, cartillas, apuestas, ajustes, metricas):
     app.include_router(modulo.rutas, dependencies=[Depends(seguridad.exigir_sesion)])

@@ -1,0 +1,66 @@
+import base64
+import binascii
+import os
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.db import DatoInvalido, conectar
+from app.rutas.cartillas import casa_de
+from lectura import procesar, vision
+
+rutas = APIRouter()
+
+FIRMAS = {"image/png": b"\x89PNG", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF"}
+MAXIMO_TOTAL = 15_000_000
+
+
+class Imagen(BaseModel):
+    tipo: Literal["image/png", "image/jpeg", "image/webp"]
+    datos: str = Field(min_length=1, max_length=6_000_000)
+
+
+class Captura(BaseModel):
+    bookmaker_id: int
+    imagenes: list[Imagen] = Field(min_length=1, max_length=5)
+
+
+def _validar(imagenes):
+    if sum(len(i.datos) for i in imagenes) > MAXIMO_TOTAL:
+        raise DatoInvalido("Las imágenes pesan demasiado: sube menos a la vez")
+    for imagen in imagenes:
+        try:
+            contenido = base64.b64decode(imagen.datos, validate=True)
+        except binascii.Error:
+            contenido = b""
+        if not contenido.startswith(FIRMAS[imagen.tipo]):
+            raise DatoInvalido("Uno de los archivos no es una imagen válida")
+
+
+@rutas.get("/captures")
+def estado():
+    return {"disponible": bool(os.environ.get("VISION_API_KEY"))}
+
+
+@rutas.post("/captures/read")
+def leer(captura: Captura):
+    if not os.environ.get("VISION_API_KEY"):
+        raise HTTPException(503, "Falta VISION_API_KEY en .env")
+    _validar(captura.imagenes)
+    with conectar() as db:
+        casa = casa_de(db, captura.bookmaker_id)
+        partidos = db.execute(
+            """SELECT m.id, l.nombre AS local, v.nombre AS visita
+               FROM matches m
+               JOIN competitors l ON l.id = m.local_id
+               JOIN competitors v ON v.id = m.visita_id
+               WHERE m.fecha > now()"""
+        ).fetchall()
+    try:
+        lectura = vision.leer([imagen.model_dump() for imagen in captura.imagenes])
+        selecciones = procesar.preparar(lectura, casa["formato_cuota"], partidos)
+    except (vision.SinRespuesta, ValueError) as error:
+        raise HTTPException(502, f"No se pudo leer la captura ({error})") from None
+    leida = lectura.get("casa")
+    return {"casa_leida": leida[:80] if isinstance(leida, str) else None, "selecciones": selecciones}

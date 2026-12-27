@@ -39,10 +39,25 @@ export type Seleccion = {
   linea: number | null;
   cuota: number;
   elegida: boolean;
+  confianza_lectura?: number | null;
   local: string | null;
   visita: string | null;
   fecha: string | null;
 };
+
+export type Leida = {
+  match_id: number | null;
+  mercado: string;
+  pronostico: string;
+  linea: number | null;
+  cuota: string;
+  elegida: boolean;
+  confianza_lectura: number | null;
+  texto: string;
+  avisos: string[];
+};
+
+export type Lectura = { casa_leida: string | null; selecciones: Leida[] };
 
 export type Analizada = Seleccion & {
   probabilidad: number | null;
