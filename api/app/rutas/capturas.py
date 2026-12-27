@@ -12,12 +12,17 @@ from lectura import procesar, vision
 
 rutas = APIRouter()
 
-FIRMAS = {"image/png": b"\x89PNG", "image/jpeg": b"\xff\xd8\xff", "image/webp": b"RIFF"}
+FIRMAS = {
+    "image/png": b"\x89PNG",
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/webp": b"RIFF",
+    "application/pdf": b"%PDF-",
+}
 MAXIMO_TOTAL = 15_000_000
 
 
 class Imagen(BaseModel):
-    tipo: Literal["image/png", "image/jpeg", "image/webp"]
+    tipo: Literal["image/png", "image/jpeg", "image/webp", "application/pdf"]
     datos: str = Field(min_length=1, max_length=6_000_000)
 
 
@@ -28,14 +33,14 @@ class Captura(BaseModel):
 
 def _validar(imagenes):
     if sum(len(i.datos) for i in imagenes) > MAXIMO_TOTAL:
-        raise DatoInvalido("Las imágenes pesan demasiado: sube menos a la vez")
+        raise DatoInvalido("Los archivos pesan demasiado: sube menos a la vez")
     for imagen in imagenes:
         try:
             contenido = base64.b64decode(imagen.datos, validate=True)
         except binascii.Error:
             contenido = b""
         if not contenido.startswith(FIRMAS[imagen.tipo]):
-            raise DatoInvalido("Uno de los archivos no es una imagen válida")
+            raise DatoInvalido("Uno de los archivos no es una imagen ni un PDF válido")
 
 
 @rutas.get("/captures")

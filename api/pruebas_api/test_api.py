@@ -446,6 +446,15 @@ class Capturas(ApiConBase):
             with falla:
                 self.pedir("POST", "/captures/read", 502, bookmaker_id=casa, imagenes=[self.imagen])
 
+    def test_acepta_un_pdf(self):
+        pdf = {"tipo": "application/pdf", "datos": "JVBERi0xLjQK"}
+        lectura = {"casa": None, "selecciones": []}
+        entorno = patch.dict(os.environ, VISION_API_KEY="clave-ficticia")
+        with entorno, patch.object(vision, "leer", return_value=lectura) as leer:
+            self.pedir("POST", "/captures/read", 200, imagenes=[pdf])
+            self.pedir("POST", "/captures/read", 422, imagenes=[{**pdf, "datos": "aG9sYQ=="}])
+        self.assertEqual(leer.call_count, 1)
+
     def test_pide_sesion(self):
         del self.cliente.headers["Authorization"]
         self.pedir("GET", "/captures", 401)
