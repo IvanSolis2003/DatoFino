@@ -8,7 +8,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 ## Estado
 
 - Fase 0 (verificar datos): pendiente de las claves de las APIs.
-- Listo: cálculos, base de datos y API. Todavía no hay modelo, lectura de capturas ni pantallas.
+- Listo: cálculos, base de datos, API y pantallas web. Todavía no hay modelo ni lectura de capturas.
 
 ## Fase 0: revisar cobertura
 
@@ -24,7 +24,7 @@ El resultado queda en `docs/fase0-resultados.md`.
 
 El plan gratis de API-Football permite 100 consultas al día y la revisión completa puede necesitar más. Si aparecen filas en `pendiente`, ejecutar de nuevo al día siguiente: las respuestas ya obtenidas quedan en `api/fase0/cache/` y no se vuelven a pedir. Borrar esa carpeta para consultar todo otra vez.
 
-## Levantar la API
+## Levantar la aplicación
 
 1. Copiar `.env.example` como `.env` y completar `POSTGRES_PASSWORD`, `APP_PASSWORD` y `APP_SECRET` (32 caracteres o más). Usar valores largos y aleatorios.
 2. Ejecutar desde la raíz (requiere Docker):
@@ -33,7 +33,9 @@ El plan gratis de API-Football permite 100 consultas al día y la revisión comp
 docker compose up -d --build
 ```
 
-La API queda en <http://127.0.0.1:8000/docs>, solo accesible desde este equipo. Para usarla, iniciar sesión en `POST /login` con `APP_PASSWORD` y pegar el token en el botón **Authorize**.
+La aplicación queda en <http://127.0.0.1:3000> y se entra con `APP_PASSWORD`. La API queda en <http://127.0.0.1:8000/docs>: para probarla, iniciar sesión en `POST /login` y pegar el token en el botón **Authorize**. Ambas son accesibles solo desde este equipo.
+
+Para abrirla desde el teléfono en la misma red, poner `WEB_BIND=0.0.0.0` en `.env` y entrar a `http://IP-DEL-EQUIPO:3000`. La conexión no va cifrada: usarlo solo en una red de confianza.
 
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano; la lectura de capturas aún no está.
