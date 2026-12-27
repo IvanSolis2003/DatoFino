@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -19,6 +19,8 @@ ESPERA_CLAVE_INCORRECTA = 1
 INTENTOS_MAXIMOS = 5
 VENTANA_INTENTOS = 15 * 60
 DEMASIADOS_INTENTOS = "Demasiados intentos. Espera 15 minutos"
+MAXIMO_PENDIENTES = 20
+SIN_CUPO_DE_REGISTRO = "Hay demasiadas solicitudes pendientes. Inténtalo más tarde"
 LARGO_MINIMO_SECRETO = 32
 LARGO_MINIMO_CLAVE = 8
 CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -98,16 +100,16 @@ def exigir_admin(usuario=Depends(exigir_sesion)):
     return usuario
 
 
-def reservar_intento(email):
+def reservar_intento(llave):
     ahora = time.monotonic()
     vigente = ahora - VENTANA_INTENTOS
     with cerrojo:
-        for correo in [correo for correo, marcas in intentos.items() if marcas[-1] <= vigente]:
-            del intentos[correo]
-        marcas = [marca for marca in intentos.get(email, []) if marca > vigente]
+        for vencida in [otra for otra, marcas in intentos.items() if marcas[-1] <= vigente]:
+            del intentos[vencida]
+        marcas = [marca for marca in intentos.get(llave, []) if marca > vigente]
         if len(marcas) >= INTENTOS_MAXIMOS:
             raise HTTPException(429, DEMASIADOS_INTENTOS)
-        intentos[email] = [*marcas, ahora]
+        intentos[llave] = [*marcas, ahora]
 
 
 class Ingreso(BaseModel):
@@ -158,6 +160,9 @@ def registrar(ingreso: Ingreso):
                 raise Conflicto("Ya existe una cuenta con ese correo")
             _adoptar_datos_sin_dueno(db, usuario["id"])
         else:
+            pendientes = db.execute("SELECT count(*) AS total FROM users WHERE estado = 'pendiente'").fetchone()
+            if pendientes["total"] >= MAXIMO_PENDIENTES:
+                raise HTTPException(429, SIN_CUPO_DE_REGISTRO)
             usuario = db.execute(
                 "INSERT INTO users (email, clave_hash) VALUES (%s, %s) ON CONFLICT (email) DO NOTHING RETURNING *",
                 [email, cifrar(ingreso.clave)],
@@ -169,16 +174,17 @@ def registrar(ingreso: Ingreso):
 
 
 @rutas.post("/login")
-def iniciar_sesion(ingreso: Ingreso):
+def iniciar_sesion(ingreso: Ingreso, x_cliente_ip: str | None = Header(None)):
     email = ingreso.email.strip().lower()
-    reservar_intento(email)
+    llave = (email, x_cliente_ip)
+    reservar_intento(llave)
     with conectar() as db:
         usuario = db.execute("SELECT * FROM users WHERE email = %s", [email]).fetchone()
     if not coincide(ingreso.clave, usuario and usuario["clave_hash"]):
         time.sleep(ESPERA_CLAVE_INCORRECTA)
         raise HTTPException(401, CREDENCIALES_MALAS)
     with cerrojo:
-        intentos.pop(email, None)
+        intentos.pop(llave, None)
     if usuario["estado"] != "aprobado":
         raise HTTPException(403, ESTADOS_SIN_ACCESO[usuario["estado"]])
     return {"token": crear_token(usuario)}

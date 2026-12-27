@@ -125,6 +125,25 @@ class Cuentas(ApiConBase):
             with patch.object(seguridad.time, "monotonic", return_value=despues):
                 self.pedir("POST", "/login", 200, email=ADMIN, clave=CLAVE)
 
+    def test_el_bloqueo_es_por_correo_y_origen(self):
+        def ingresar(origen, clave, codigo):
+            respuesta = self.cliente.post(
+                "/login", json={"email": ADMIN, "clave": clave}, headers={"X-Cliente-IP": origen}
+            )
+            self.assertEqual(respuesta.status_code, codigo, respuesta.text)
+
+        with patch.object(seguridad, "ESPERA_CLAVE_INCORRECTA", 0):
+            for _ in range(5):
+                ingresar("203.0.113.1", "otra-clave-mala", 401)
+            ingresar("203.0.113.1", CLAVE, 429)
+            ingresar("203.0.113.2", CLAVE, 200)
+
+    def test_limita_las_solicitudes_pendientes(self):
+        with patch.object(seguridad, "MAXIMO_PENDIENTES", 2):
+            for numero in range(2):
+                self.pedir("POST", "/register", 201, email=f"p{numero}@ficticio.test", clave=CLAVE)
+            self.pedir("POST", "/register", 429, email=OTRO, clave=CLAVE)
+
     def test_un_ingreso_correcto_reinicia_la_cuenta(self):
         with patch.object(seguridad, "ESPERA_CLAVE_INCORRECTA", 0):
             for _ in range(2):

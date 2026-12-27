@@ -7,9 +7,10 @@ const DURACION = 30 * 24 * 60 * 60;
 
 export async function POST(pedido: NextRequest) {
   const { accion, email, clave } = await pedido.json();
+  const origen = process.env.DETRAS_DE_PROXY && pedido.headers.get("x-forwarded-for")?.split(",").pop()?.trim();
   const respuesta = await fetch(`${API}/${accion === "registrar" ? "register" : "login"}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(origen ? { "X-Cliente-IP": origen } : {}) },
     body: JSON.stringify({ email, clave }),
   }).catch(() => null);
   if (!respuesta) return NextResponse.json({ detail: "La API no responde" }, { status: 502 });
