@@ -110,6 +110,40 @@ class Vision(unittest.TestCase):
             with self.assertRaisesRegex(vision.SinRespuesta, "400: API key not valid"):
                 vision.leer([])
 
+    def probar_fallos(self, *codigos, propio=""):
+        usados = []
+
+        def abrir(pedido, timeout):
+            usados.append(json.loads(pedido.data)["model"])
+            if len(usados) <= len(codigos):
+                raise HTTPError(vision.URL, codigos[len(usados) - 1], "error", {}, io.BytesIO(b"{}"))
+            partes = [{"type": "text", "text": '{"selecciones": []}'}]
+            respuesta = {"status": "completed", "steps": [{"type": "model_output", "content": partes}]}
+            return io.BytesIO(json.dumps(respuesta).encode())
+
+        entorno = patch.dict(os.environ, VISION_API_KEY="clave-ficticia", VISION_MODEL=propio)
+        with entorno, patch("urllib.request.urlopen", abrir):
+            try:
+                return vision.leer([]), usados
+            except vision.SinRespuesta as error:
+                return str(error), usados
+
+    def test_saturado_prueba_el_otro_modelo(self):
+        lectura, usados = self.probar_fallos(503)
+        self.assertEqual((lectura, usados), ({"selecciones": []}, list(vision.MODELOS)))
+
+    def test_modelo_propio_va_primero_y_sin_repetir(self):
+        _, usados = self.probar_fallos(429, propio=vision.MODELOS[1])
+        self.assertEqual(usados, [vision.MODELOS[1], vision.MODELOS[0]])
+
+    def test_todos_saturados(self):
+        motivo, usados = self.probar_fallos(503, 429)
+        self.assertEqual((motivo, len(usados)), (vision.SIN_CUPO, 2))
+
+    def test_otro_error_no_reintenta(self):
+        motivo, usados = self.probar_fallos(400)
+        self.assertEqual((motivo, len(usados)), ("error HTTP 400", 1))
+
     def test_lectura_incompleta(self):
         with self.assertRaises(vision.SinRespuesta):
             self.pedir({"status": "incomplete", "steps": []})
