@@ -1,0 +1,57 @@
+name: datofino
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: datofino
+      POSTGRES_DB: datofino
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Falta POSTGRES_PASSWORD en .env}
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "datofino", "-d", "datofino"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  api:
+    image: ghcr.io/ivansolis2003/datofino-api:${VERSION:-latest}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      DATABASE_URL: postgresql://datofino@db:5432/datofino
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Falta ADMIN_EMAIL en .env}
+      APP_SECRET: ${APP_SECRET:?Falta APP_SECRET en .env}
+      ODDS_API_KEY: ${ODDS_API_KEY:-}
+      VISION_API_KEY: ${VISION_API_KEY:-}
+      VISION_MODEL: ${VISION_MODEL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ghcr.io/ivansolis2003/datofino-web:${VERSION:-latest}
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      API_URL: http://api:8000
+      DETRAS_DE_PROXY: "1"
+    depends_on:
+      - api
+    networks:
+      default:
+      n8n:
+        aliases:
+          - datofino-web
+
+networks:
+  n8n:
+    external: true
+    name: n8n_default
+
+volumes:
+  datos:

@@ -1,0 +1,85 @@
+# Despliegue en la instancia de Oracle
+
+DatoFino corre en una instancia ARM que comparte con n8n y el e-commerce. El Caddy de n8n entrega el certificado HTTPS. La base de datos es un PostgreSQL propio, en un volumen aparte.
+
+| | |
+|---|---|
+| Dirección | `https://datofino.iasmtech.com` |
+| Compose | `deploy/docker-compose.compartido.yml` |
+| Imágenes | `linux/arm64`, construidas por GitHub Actions y publicadas en GHCR |
+
+La instancia no compila las imágenes.
+
+## 1. Antes de empezar
+
+1. Crear el registro `A` de `datofino.iasmtech.com` hacia la IP pública de la instancia.
+2. Después del primer merge en `main`, hacer públicos en GitHub los paquetes `datofino-api` y `datofino-web`.
+
+## 2. Código y variables
+
+```bash
+git clone https://github.com/IvanSolis2003/DatoFino.git
+cd DatoFino/deploy
+cp .env.example .env
+chmod 600 .env
+nano .env
+```
+
+`POSTGRES_PASSWORD` y `APP_SECRET` son nuevos para el servidor. `VERSION` vacío usa `latest`; con el identificador de un commit se vuelve a esa versión.
+
+## 3. Traer los datos del equipo
+
+Restaurar antes de publicar evita que otra persona cree primero la cuenta de administrador.
+
+En el equipo, desde la raíz del proyecto:
+
+```bash
+docker compose exec -T db pg_dump -U datofino datofino | gzip > datofino.sql.gz
+scp datofino.sql.gz ubuntu@IP:DatoFino/deploy/
+```
+
+En la instancia, en `DatoFino/deploy`:
+
+```bash
+docker compose pull
+docker compose up -d --wait db
+gunzip -c datofino.sql.gz | docker compose exec -T db psql -v ON_ERROR_STOP=1 -U datofino datofino
+docker compose up -d --wait
+rm datofino.sql.gz
+```
+
+## 4. Caddy
+
+Respaldar `/opt/n8n/Caddyfile` y agregar:
+
+```
+datofino.iasmtech.com {
+  encode gzip
+  request_body {
+    max_size 20MB
+  }
+  reverse_proxy datofino-web:3000
+}
+```
+
+```bash
+cd /opt/n8n
+docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+```
+
+## 5. Respaldo diario
+
+```bash
+(crontab -l 2>/dev/null; echo "30 3 * * * $HOME/DatoFino/deploy/respaldar.sh") | crontab -
+```
+
+Guarda 7 días en `deploy/respaldos/`.
+
+## Actualizar
+
+Con las imágenes ya publicadas:
+
+```bash
+~/DatoFino/deploy/actualizar.sh
+```
