@@ -7,7 +7,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 
 ## Estado
 
-- Fase 0 (verificar datos): pendiente de las claves de las APIs.
+- Fase 0 (verificar datos): hecha. Ver los [resultados y conclusiones](docs/fase0-resultados.md).
 - Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. La lectura de capturas funciona con Gemini.
 
 ## Fase 0: revisar cobertura
