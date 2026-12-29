@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import seguridad
 from app.main import app
-from ingesta import automatico, cuotas, resultados
+from ingesta import automatico, cuotas, pronosticos, resultados
 from lectura import vision
 from migrar import migrar
 
@@ -517,6 +517,79 @@ class Comparador(ApiConBase):
         self.aprobar_otro()
         self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
         self.assertEqual(self.comparacion(partido), {"opciones": [], "margenes": []})
+
+
+class Modelo(ApiConBase):
+    equipos = ["Alfa", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"]
+
+    def temporada(self, codigo, anio):
+        filas = []
+        for i, local in enumerate(self.equipos):
+            for j, visita in enumerate(self.equipos):
+                if i != j:
+                    filas.append({
+                        "utcDate": f"{anio}-{8 + (i + j) % 4:02d}-{1 + (3 * i + j) % 28:02d}T15:00:00Z",
+                        "homeTeam": {"name": f"{local} FC", "shortName": local},
+                        "awayTeam": {"name": f"{visita} FC", "shortName": visita},
+                        "score": {"fullTime": {"home": (i + 2 * j) % 4, "away": (2 * i + j) % 3}},
+                    })
+        return filas
+
+    def proximo(self, local="Alfa", visita="Beta", clave="soccer_epl"):
+        competicion = next(c for c in self.pedir("GET", "/competitions", 200) if c["clave_cuotas"] == clave)
+        fecha = datetime.now(timezone.utc) + timedelta(days=2)
+        return self.pedir(
+            "POST", "/matches", 201,
+            local=local, visita=visita, fecha=fecha.isoformat(), competition_id=competicion["id"],
+        )["id"]
+
+    def ficha(self, partido):
+        return self.pedir("POST", f"/matches/{partido}/analyze", 200)
+
+    def test_guarda_un_pronostico_por_partido(self):
+        partido = self.proximo()
+        self.assertEqual(pronosticos.actualizar(self.temporada), 1)
+        probabilidades = self.ficha(partido)["probabilidades"]
+        ganador = [p["probabilidad"] for p in probabilidades if p["mercado"] == "ganador"]
+        self.assertAlmostEqual(sum(ganador), 1)
+        self.assertEqual({p["version_modelo"] for p in probabilidades}, {"dixon-coles-1"})
+        pronosticos.actualizar(self.temporada)
+        with psycopg.connect(self.url) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM predictions").fetchone()[0], len(probabilidades))
+
+    def test_no_adivina_equipos_desconocidos(self):
+        partido = self.proximo("Alfa", "Equipo Ajeno")
+        self.assertEqual(pronosticos.actualizar(self.temporada), 0)
+        self.assertEqual(self.ficha(partido)["probabilidades"], [])
+
+    def test_sigue_sin_la_temporada_anterior(self):
+        self.proximo()
+        actual = datetime.now(timezone.utc)
+        primera = actual.year if actual.month >= 7 else actual.year - 1
+
+        def consultar(codigo, anio):
+            if anio != primera:
+                raise cuotas.SinRespuesta("error HTTP 403")
+            return self.temporada(codigo, anio - 1)
+
+        self.assertEqual(pronosticos.actualizar(consultar), 1)
+
+    def test_una_liga_sin_respuesta_no_detiene_las_demas(self):
+        self.proximo()
+        self.proximo("Gamma", "Delta", "soccer_spain_la_liga")
+
+        def consultar(codigo, anio):
+            if codigo == "PL":
+                raise cuotas.SinRespuesta("error HTTP 429")
+            return self.temporada(codigo, anio)
+
+        self.assertEqual(automatico.calcular_pronosticos(consultar), 1)
+
+    def test_sin_partidos_proximos_no_consulta(self):
+        def consultar(codigo, anio):
+            raise AssertionError("no debía consultar")
+
+        self.assertEqual(pronosticos.actualizar(consultar), 0)
 
 
 class Capturas(ApiConBase):

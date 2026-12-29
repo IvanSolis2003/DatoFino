@@ -8,7 +8,7 @@ Aplicación de uso personal para analizar apuestas deportivas. Es una herramient
 ## Estado
 
 - Fase 0 (verificar datos): hecha. Ver los [resultados y conclusiones](docs/fase0-resultados.md).
-- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, aún no conectado a la app. La lectura de capturas funciona con Gemini.
+- Listo: cálculos, base de datos, API, pantallas web y un primer [modelo de fútbol](docs/modelo-futbol.md) sin validar, conectado a la app para cinco ligas europeas y la de Brasil. La lectura de capturas funciona con Gemini.
 
 ## Fase 0: revisar cobertura
 
@@ -57,7 +57,7 @@ En el iPhone, abrir la dirección en Safari y usar **Compartir → Agregar a ini
 
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano o desde capturas, si hay `VISION_API_KEY`.
-- El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
+- Sin `FOOTBALL_DATA_KEY`, o fuera de las ligas del modelo, el análisis responde "No hay datos suficientes".
 
 ## Partidos y cuotas del mercado
 
@@ -94,6 +94,7 @@ En el servidor, `deploy/tareas.sh` las ejecuta por cron (ver [el despliegue](doc
 
 | Tarea | Cuándo | Qué hace | Créditos |
 | --- | --- | --- | --- |
+| `pronosticos` | Cada día | Trae resultados de football-data.org, ajusta el modelo y guarda el pronóstico de los próximos partidos | Ninguno |
 | `resultados` | Cada día | Lo mismo que **Buscar resultados** | 2 por liga con partidos pendientes |
 | `cuotas` | Martes y viernes | Guarda las cuotas de las etapas 1 y 2 para tener historial | Hasta 18 cada vez |
 | `cierre` | Cada 5 minutos | Antes de cada partido con una apuesta pendiente, guarda las cuotas; al empezar, completa la cuota de cierre | 2 por liga y horario |
@@ -111,6 +112,14 @@ Si un equipo no se reconoce y se elige su partido, al guardar la cartilla de una
 Antes de usarla, leer las [condiciones de Gemini](https://ai.google.dev/gemini-api/terms): en el plan gratis Google puede usar lo enviado para mejorar sus productos y lo pueden revisar personas, pide no enviar datos personales y habla de uso profesional o de negocio.
 
 ## Modelo de fútbol
+
+Con una clave gratis de [football-data.org](https://www.football-data.org/client/register) en `FOOTBALL_DATA_KEY`, la tarea `pronosticos` calcula las probabilidades de Inglaterra, España, Italia, Alemania, Francia y Brasil:
+
+```powershell
+docker compose exec api python -m ingesta.automatico pronosticos
+```
+
+Usa la temporada actual y la anterior, si el plan la entrega. No guarda los resultados que descarga. Un equipo que no se reconoce queda sin pronóstico y se anota en la salida. El plan gratis permite 10 consultas por minuto y sus condiciones exigen mostrar la atribución que va al pie de la app. Ninguna competición está validada: el recomendador no las usa.
 
 Dixon-Coles (`penaltyblog`) sobre los partidos que la fase 0 dejó en `api/fase0/cache/`. Para medirlo, ejecutar desde la raíz (requiere Docker y tarda varios minutos):
 

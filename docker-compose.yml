@@ -27,6 +27,7 @@ services:
       ODDS_API_KEY: ${ODDS_API_KEY:-}
       VISION_API_KEY: ${VISION_API_KEY:-}
       VISION_MODEL: ${VISION_MODEL:-}
+      FOOTBALL_DATA_KEY: ${FOOTBALL_DATA_KEY:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

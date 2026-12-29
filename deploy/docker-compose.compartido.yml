@@ -29,6 +29,7 @@ services:
       ODDS_API_KEY: ${ODDS_API_KEY:-}
       VISION_API_KEY: ${VISION_API_KEY:-}
       VISION_MODEL: ${VISION_MODEL:-}
+      FOOTBALL_DATA_KEY: ${FOOTBALL_DATA_KEY:-}
     depends_on:
       db:
         condition: service_healthy
