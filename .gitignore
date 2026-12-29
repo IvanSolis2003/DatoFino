@@ -6,3 +6,4 @@ web/.next/
 web/next-env.d.ts
 web/*.tsbuildinfo
 deploy/respaldos/
+deploy/tareas.log

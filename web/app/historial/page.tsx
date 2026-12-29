@@ -137,6 +137,9 @@ export default function Historial() {
         </select>
       </label>
       <h2>Apuestas</h2>
+      <p className="suave">
+        La cuota de cierre automática es la del mercado sin margen poco antes del partido. Se puede corregir a mano.
+      </p>
       {apuestas.datos
         ?.filter((a) => !casa || casaDe(a.slip_id) === casa)
         .map((a) => (

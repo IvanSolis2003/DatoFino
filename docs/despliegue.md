@@ -76,6 +76,19 @@ docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
 
 Guarda 7 días en `deploy/respaldos/`.
 
+## 6. Tareas automáticas
+
+```bash
+(crontab -l 2>/dev/null; cat <<FIN
+*/5 * * * * $HOME/DatoFino/deploy/tareas.sh cierre
+0 12 * * * $HOME/DatoFino/deploy/tareas.sh resultados
+0 14 * * 2,5 $HOME/DatoFino/deploy/tareas.sh cuotas
+FIN
+) | crontab -
+```
+
+Las horas son UTC: 12:00 y 14:00 son las 09:00 y 11:00 de Chile en verano. Lo que hace cada tarea queda anotado en `deploy/tareas.log`.
+
 ## Actualizar
 
 Con las imágenes ya publicadas:

@@ -83,6 +83,20 @@ Quedan para cierre a mano las copas (la fuente no indica si el marcador incluye 
 
 **Tus pronósticos**, en la misma pantalla, compara tus aciertos con los que esperaba el mercado. Cuenta una vez cada selección de un análisis confirmado que se guardó antes de empezar el partido y que ya tiene resultado.
 
+## Tareas automáticas
+
+En el servidor, `deploy/tareas.sh` las ejecuta por cron (ver [el despliegue](docs/despliegue.md)). En el equipo no corren solas.
+
+| Tarea | Cuándo | Qué hace | Créditos |
+| --- | --- | --- | --- |
+| `resultados` | Cada día | Lo mismo que **Buscar resultados** | 2 por liga con partidos pendientes |
+| `cuotas` | Martes y viernes | Guarda las cuotas de las etapas 1 y 2 para tener historial | Hasta 18 cada vez |
+| `cierre` | Cada 5 minutos | Antes de cada partido con una apuesta pendiente, guarda las cuotas; al empezar, completa la cuota de cierre | 2 por liga y horario |
+
+La cuota de cierre automática es la cuota justa (promedio del mercado sin margen), así el CLV dice si la cuota tomada fue mejor que el precio final del mercado. No reemplaza una cuota anotada a mano. Queda vacía si alguna selección no tiene referencia del mercado.
+
+La tarea `cuotas` no corre si quedan menos de 50 créditos en el mes. Después de una tarea que trae cuotas, el botón **Actualizar cuotas** se bloquea una hora.
+
 ## Lectura de capturas
 
 Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 archivos (imágenes PNG, JPEG o WebP, o PDF de hasta 4 MB) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; los archivos no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.
