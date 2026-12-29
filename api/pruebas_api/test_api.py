@@ -233,6 +233,22 @@ class CasasYPartidos(ApiConBase):
         self.pedir("POST", "/bookmakers", 409, nombre="Casa Ficticia", pais="Chile", moneda="CLP",
                    formato_cuota="decimal")
 
+    def test_edita_una_casa(self):
+        ruta = f"/bookmakers/{self.casa(tope_premio=1000)['id']}"
+        basicos = {"nombre": "Casa Corregida", "pais": "Chile", "moneda": "CLP", "formato_cuota": "americana"}
+        editada = self.pedir("PATCH", ruta, 200, **basicos, minimo_selecciones=3, autorizada_cl="no")
+        self.assertEqual(
+            [editada[campo] for campo in ("nombre", "minimo_selecciones", "autorizada_cl", "tope_premio")],
+            ["Casa Corregida", 3, "no", 1000],
+        )
+        self.assertIsNone(self.pedir("PATCH", ruta, 200, **basicos, tope_premio=None)["tope_premio"])
+        self.casa("Casa Repetida")
+        self.pedir("PATCH", ruta, 409, **{**basicos, "nombre": "Casa Repetida"})
+        self.pedir("PATCH", "/bookmakers/999", 404, **basicos)
+        self.aprobar_otro()
+        self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
+        self.pedir("PATCH", ruta, 403, **basicos)
+
     def test_buscar_partido_y_ficha_sin_datos(self):
         partido = self.partido(1)
         self.assertEqual(len(self.pedir("GET", "/matches?q=ficticio 1", 200)), 1)

@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent } from "react";
+import { FormEvent, useState } from "react";
 
 import { Aviso } from "@/components/Aviso";
 import { Clave } from "@/components/Clave";
+import { FormularioCasa } from "@/components/FormularioCasa";
 import { Usuarios } from "@/components/Usuarios";
 import { pedir } from "@/lib/api";
 import { aNumero, dinero } from "@/lib/formato";
@@ -21,6 +22,7 @@ export default function Configuracion() {
   const { datos: yo } = useCarga<Usuario>("me");
   const admin = yo?.rol === "admin";
   const { error, ocupado, ejecutar } = useAccion();
+  const [editando, setEditando] = useState<number | null>(null);
 
   function guardar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
@@ -33,26 +35,6 @@ export default function Configuracion() {
         modo_papel: datos.get("papel") === "on",
       });
       await ajustes.recargar();
-    });
-  }
-
-  function agregar(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const formulario = evento.currentTarget;
-    const datos = new FormData(formulario);
-    const tope = String(datos.get("tope"));
-    ejecutar(async () => {
-      await pedir("bookmakers", "POST", {
-        nombre: datos.get("nombre"),
-        pais: datos.get("pais"),
-        moneda: datos.get("moneda"),
-        formato_cuota: datos.get("formato"),
-        minimo_selecciones: Number(datos.get("minimo")),
-        autorizada_cl: datos.get("autorizada"),
-        tope_premio: tope ? aNumero(tope) : null,
-      });
-      formulario.reset();
-      await casas.recargar();
     });
   }
 
@@ -105,60 +87,33 @@ export default function Configuracion() {
       {yo && admin && <Usuarios propio={yo.id} />}
       <h2>Casas</h2>
       {casas.datos?.length === 0 && !admin && <p className="suave">El administrador todavía no agrega casas.</p>}
-      {casas.datos?.map((c) => (
-        <div key={c.id} className="tarjeta">
-          <strong>{c.nombre}</strong>
-          <br />
-          <span className="suave">
-            {c.pais} · {c.moneda} · cuota {c.formato_cuota} · mínimo {c.minimo_selecciones} ·{" "}
-            {AUTORIZACION[c.autorizada_cl]}
-          </span>
-        </div>
-      ))}
-      {admin && (
-        <form className="tarjeta" onSubmit={agregar}>
-          <h2>Agregar casa</h2>
-          <label>
-            Nombre
-            <input name="nombre" required />
-          </label>
-          <label>
-            País
-            <input name="pais" required />
-          </label>
-          <label>
-            Moneda
-            <input name="moneda" required defaultValue="CLP" />
-          </label>
-          <label>
-            Formato de cuota
-            <select name="formato" defaultValue="decimal">
-              <option value="decimal">Decimal</option>
-              <option value="americana">Americana</option>
-              <option value="fraccionaria">Fraccionaria</option>
-            </select>
-          </label>
-          <label>
-            Mínimo de selecciones
-            <input name="minimo" type="number" min={1} defaultValue={1} required />
-          </label>
-          <label>
-            ¿Autorizada en Chile?
-            <select name="autorizada" defaultValue="sin_confirmar">
-              <option value="sin_confirmar">Sin confirmar</option>
-              <option value="si">Sí</option>
-              <option value="no">No</option>
-            </select>
-          </label>
-          <label>
-            Tope de premio (opcional)
-            <input name="tope" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" />
-          </label>
-          <button type="submit" disabled={ocupado}>
-            Agregar
-          </button>
-        </form>
+      {casas.datos?.map((c) =>
+        c.id === editando ? (
+          <FormularioCasa
+            key={c.id}
+            casa={c}
+            alGuardar={() => casas.recargar().then(() => setEditando(null))}
+            alCancelar={() => setEditando(null)}
+          />
+        ) : (
+          <div key={c.id} className="tarjeta">
+            <strong>{c.nombre}</strong>
+            <br />
+            <span className="suave">
+              {c.pais} · {c.moneda} · cuota {c.formato_cuota} · mínimo {c.minimo_selecciones} ·{" "}
+              {AUTORIZACION[c.autorizada_cl]}
+            </span>
+            {admin && (
+              <div>
+                <button type="button" className="secundario" onClick={() => setEditando(c.id)}>
+                  Editar
+                </button>
+              </div>
+            )}
+          </div>
+        ),
       )}
+      {admin && <FormularioCasa alGuardar={casas.recargar} />}
       <Clave />
       <button type="button" className="secundario" onClick={salir}>
         Cerrar sesión

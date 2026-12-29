@@ -3,7 +3,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.db import conectar
+from app.db import buscar, conectar
 from app.seguridad import exigir_admin
 
 rutas = APIRouter()
@@ -38,3 +38,16 @@ def crear(casa: Casa):
                RETURNING *""",
             casa.model_dump(),
         ).fetchone()
+
+
+@rutas.patch("/bookmakers/{casa_id}", dependencies=[Depends(exigir_admin)])
+def editar(casa_id: int, casa: Casa):
+    cambios = casa.model_dump(exclude_unset=True)
+    columnas = ", ".join(f"{columna} = %({columna})s" for columna in cambios)
+    with conectar() as db:
+        return buscar(
+            db,
+            f"UPDATE bookmakers SET {columnas} WHERE id = %(id)s RETURNING *",
+            {**cambios, "id": casa_id},
+            "Casa no encontrada",
+        )
