@@ -52,6 +52,8 @@ Tras 5 intentos fallidos con un mismo correo, el ingreso de ese correo se bloque
 
 Para publicarla en internet, ver [el despliegue](docs/despliegue.md).
 
+En el iPhone, abrir la dirección en Safari y usar **Compartir → Agregar a inicio**: queda con su icono y se abre como una app. La primera vez pide ingresar de nuevo.
+
 - La clave de PostgreSQL se fija al crear la base: cambiarla después en `.env` no la actualiza.
 - Las cartillas se ingresan a mano o desde capturas, si hay `VISION_API_KEY`.
 - El modelo aún no está conectado a la app: el análisis responde "No hay datos suficientes".
