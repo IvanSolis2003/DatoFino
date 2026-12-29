@@ -151,6 +151,22 @@ class Cuentas(ApiConBase):
                     self.pedir("POST", "/login", 401, email=ADMIN, clave="otra-clave-mala")
                 self.pedir("POST", "/login", 200, email=ADMIN, clave=CLAVE)
 
+    def test_cambia_la_clave_y_cierra_las_otras_sesiones(self):
+        token = self.pedir("PATCH", "/me/password", 200, actual=CLAVE, nueva="otra-clave-ficticia")["token"]
+        self.pedir("GET", "/me", 401)
+        self.usar(token)
+        self.pedir("GET", "/me", 200)
+        self.pedir("POST", "/login", 401, email=ADMIN, clave=CLAVE)
+        self.pedir("POST", "/login", 200, email=ADMIN, clave="otra-clave-ficticia")
+
+    def test_no_cambia_la_clave_sin_la_actual(self):
+        self.pedir("PATCH", "/me/password", 422, actual=CLAVE, nueva="corta")
+        with patch.object(seguridad, "ESPERA_CLAVE_INCORRECTA", 0):
+            for _ in range(seguridad.INTENTOS_MAXIMOS):
+                self.pedir("PATCH", "/me/password", 422, actual="no-es", nueva="otra-clave-ficticia")
+            self.pedir("PATCH", "/me/password", 429, actual=CLAVE, nueva="otra-clave-ficticia")
+        self.pedir("POST", "/login", 200, email=ADMIN, clave=CLAVE)
+
     def test_el_admin_crea_su_clave_una_sola_vez(self):
         self.assertEqual(self.pedir("GET", "/estado", 200), {"sin_administrador": False})
         self.assertEqual(self.pedir("GET", "/me", 200)["rol"], "admin")

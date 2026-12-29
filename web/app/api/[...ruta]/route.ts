@@ -3,8 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { API, COOKIE } from "@/lib/servidor";
 
+const SOLO_POR_SESION = ["login", "register", "me/password"];
+
 async function reenviar(pedido: NextRequest, contexto: { params: Promise<{ ruta: string[] }> }) {
   const { ruta } = await contexto.params;
+  const simple = ruta.every((parte) => parte && parte !== "." && parte !== ".." && !parte.includes("/"));
+  if (!simple || SOLO_POR_SESION.includes(ruta.join("/"))) {
+    return NextResponse.json({ detail: "No existe" }, { status: 404 });
+  }
   const token = (await cookies()).get(COOKIE)?.value;
   const cabeceras = new Headers();
   if (token) cabeceras.set("Authorization", `Bearer ${token}`);

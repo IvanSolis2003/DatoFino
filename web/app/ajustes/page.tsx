@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent } from "react";
 
 import { Aviso } from "@/components/Aviso";
+import { Clave } from "@/components/Clave";
 import { Usuarios } from "@/components/Usuarios";
 import { pedir } from "@/lib/api";
 import { aNumero, dinero } from "@/lib/formato";
@@ -158,6 +159,7 @@ export default function Configuracion() {
           </button>
         </form>
       )}
+      <Clave />
       <button type="button" className="secundario" onClick={salir}>
         Cerrar sesión
       </button>

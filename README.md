@@ -40,6 +40,7 @@ La aplicación queda en <http://127.0.0.1:3000>. La API queda en <http://127.0.0
 - La primera vez, crear la cuenta con el correo de `ADMIN_EMAIL`: queda como administrador. Hacerlo antes de abrir la aplicación a la red, porque quien registre primero ese correo se queda con él.
 - Las demás personas se registran y quedan pendientes hasta que el administrador las apruebe en **Ajustes**.
 - Cada persona ve solo sus cartillas, apuestas y presupuesto. Las casas y los partidos son comunes, y solo el administrador agrega casas.
+- La contraseña se cambia en **Ajustes**; al cambiarla se cierran las demás sesiones.
 - No hay recuperación de contraseña. Para que el administrador cree otra, borrarla y volver a registrarse:
 
 ```powershell
