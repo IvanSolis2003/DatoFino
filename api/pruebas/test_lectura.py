@@ -39,6 +39,14 @@ class Emparejar(unittest.TestCase):
 
 
 class Preparar(unittest.TestCase):
+    def test_usa_los_nombres_aprendidos(self):
+        lectura = {"selecciones": [dato(local="El Rayito", visita="Los Colchoneros F.C.")]}
+        [sin_alias] = procesar.preparar(lectura, "decimal", PARTIDOS)
+        alias = {"el rayito": "Rayo Vallecano", "los colchoneros f c": "Atlético Madrid"}
+        [con_alias] = procesar.preparar(lectura, "decimal", PARTIDOS, alias)
+        self.assertEqual((sin_alias["match_id"], con_alias["match_id"]), (None, 1))
+        self.assertEqual((con_alias["local_leido"], con_alias["texto"].split(" – ")[0]), ("El Rayito",) * 2)
+
     def test_fila_completa(self):
         [fila] = preparar(dato())
         self.assertEqual((fila["match_id"], fila["cuota"], fila["elegida"], fila["avisos"]), (1, "4,50", True, []))

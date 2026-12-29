@@ -11,6 +11,7 @@ from app.rutas.ajustes import leer_ajustes
 from app.seguridad import exigir_sesion
 from calculos import cuotas
 from calculos.recomendador import monto_sugerido, recomendar
+from lectura.procesar import nombre_clave
 
 rutas = APIRouter()
 
@@ -30,6 +31,8 @@ class SeleccionNueva(BaseModel):
     cuota: float | str | None = None
     confianza_lectura: float | None = Field(None, ge=0, le=1)
     elegida: bool = True
+    local_leido: str | None = Field(None, max_length=80)
+    visita_leida: str | None = Field(None, max_length=80)
 
 
 class CartillaNueva(BaseModel):
@@ -76,6 +79,19 @@ def _validar(seleccion):
         raise DatoInvalido(f"El mercado {seleccion.mercado} necesita línea")
 
 
+def _recordar_nombres(db, casa_id, seleccion):
+    equipos = db.execute("SELECT local_id, visita_id FROM matches WHERE id = %s", [seleccion.match_id]).fetchone()
+    leidos = ((equipos["local_id"], seleccion.local_leido), (equipos["visita_id"], seleccion.visita_leida))
+    for equipo, leido in leidos:
+        nombre = nombre_clave(leido or "")
+        if nombre:
+            db.execute(
+                """INSERT INTO competitor_aliases (competitor_id, bookmaker_id, nombre) VALUES (%s, %s, %s)
+                   ON CONFLICT (bookmaker_id, nombre) DO UPDATE SET competitor_id = excluded.competitor_id""",
+                [equipo, casa_id, nombre],
+            )
+
+
 def _guardar(db, cartilla_id, selecciones, casa, formato=None):
     for seleccion in selecciones:
         _validar(seleccion)
@@ -99,6 +115,8 @@ def _guardar(db, cartilla_id, selecciones, casa, formato=None):
                 seleccion.elegida,
             ],
         )
+        if casa and seleccion.match_id:
+            _recordar_nombres(db, casa["id"], seleccion)
 
 
 def cartilla_de(db, cartilla_id, usuario_id, bloquear=False):

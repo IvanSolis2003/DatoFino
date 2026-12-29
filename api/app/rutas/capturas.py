@@ -62,9 +62,18 @@ def leer(captura: Captura):
                JOIN competitors v ON v.id = m.visita_id
                WHERE m.fecha > now()"""
         ).fetchall()
+        aprendidos = db.execute(
+            """SELECT a.nombre, c.nombre AS equipo
+               FROM competitor_aliases a
+               JOIN competitors c ON c.id = a.competitor_id
+               WHERE a.bookmaker_id = %s""",
+            [captura.bookmaker_id],
+        ).fetchall()
+    alias = {fila["nombre"]: fila["equipo"] for fila in aprendidos}
     try:
         lectura = vision.leer([imagen.model_dump() for imagen in captura.imagenes])
-        selecciones = procesar.preparar(lectura, casa["formato_cuota"] if casa else "decimal", partidos)
+        formato = casa["formato_cuota"] if casa else "decimal"
+        selecciones = procesar.preparar(lectura, formato, partidos, alias)
     except (vision.SinRespuesta, ValueError) as error:
         raise HTTPException(502, f"No se pudo leer la captura ({error})") from None
     leida = lectura.get("casa")

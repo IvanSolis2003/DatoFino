@@ -106,6 +106,8 @@ La tarea `cuotas` no corre si quedan menos de 50 créditos en el mes. Después d
 
 Con una clave de [Gemini](https://aistudio.google.com/apikey) en `VISION_API_KEY`, la pantalla **Nueva** lee hasta 5 archivos (imágenes PNG, JPEG o WebP, o PDF de hasta 4 MB) y rellena el formulario. Nada se guarda ni se analiza hasta que la persona lo revisa; los archivos no se guardan. Usa `gemini-3.6-flash` y, si está saturado, `gemini-3.8-flash`; `VISION_MODEL` permite poner otro primero. En el plan gratis una lectura puede tardar de medio minuto a dos minutos.
 
+Si un equipo no se reconoce y se elige su partido, al guardar la cartilla de una casa queda recordado cómo lo llama esa casa, y la próxima lectura lo empareja sola. Si quedó mal, basta elegir el partido correcto una vez.
+
 Antes de usarla, leer las [condiciones de Gemini](https://ai.google.dev/gemini-api/terms): en el plan gratis Google puede usar lo enviado para mejorar sus productos y lo pueden revisar personas, pide no enviar datos personales y habla de uso profesional o de negocio.
 
 ## Modelo de fútbol

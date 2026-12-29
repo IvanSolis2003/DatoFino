@@ -29,6 +29,10 @@ def palabras(nombre):
     return [p for p in re.findall(r"[a-z0-9]+", plano) if p not in RELLENO]
 
 
+def nombre_clave(nombre):
+    return " ".join(palabras(nombre))
+
+
 def parecido(uno, otro):
     uno, otro = palabras(uno), palabras(otro)
     if not uno or not otro:
@@ -81,7 +85,7 @@ def cuota_leida(texto, formato):
     return texto
 
 
-def _fila(dato, formato_casa, partidos):
+def _fila(dato, formato_casa, partidos, alias):
     avisos = []
     local, visita = _texto(dato.get("local")), _texto(dato.get("visita"))
     mercado = dato.get("mercado")
@@ -105,7 +109,9 @@ def _fila(dato, formato_casa, partidos):
         cuota = cuota_leida(dato.get("cuota"), formato)
         if not cuota:
             avisos.append(SIN_CUOTA)
-    partido = emparejar(local, visita, partidos)
+    partido = emparejar(
+        alias.get(nombre_clave(local), local), alias.get(nombre_clave(visita), visita), partidos
+    )
     if partido is None:
         avisos.append(NO_RECONOCIDO)
     confianza = _numero(dato.get("confianza"))
@@ -121,6 +127,8 @@ def _fila(dato, formato_casa, partidos):
         "cuota": cuota,
         "confianza_lectura": confianza,
         "texto": " – ".join(n for n in (local, visita) if n),
+        "local_leido": local,
+        "visita_leida": visita,
         "avisos": avisos,
     }
 
@@ -129,14 +137,14 @@ def _encuentro(fila):
     return fila["match_id"] or tuple(palabras(fila["texto"]))
 
 
-def preparar(lectura, formato_casa, partidos):
+def preparar(lectura, formato_casa, partidos, alias=None):
     if not isinstance(lectura, dict) or not isinstance(lectura.get("selecciones"), list):
         raise ValueError("La lectura no tiene selecciones")
     unicas = {}
     for dato in lectura["selecciones"][:MAXIMO_FILAS]:
         if not isinstance(dato, dict):
             continue
-        fila = _fila(dato, formato_casa, partidos)
+        fila = _fila(dato, formato_casa, partidos, alias or {})
         clave = (_encuentro(fila), fila["mercado"], fila["pronostico"], fila["linea"])
         anterior = unicas.get(clave)
         if anterior is None:

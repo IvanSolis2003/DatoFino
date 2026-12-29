@@ -18,6 +18,8 @@ type Fila = {
   elegida: boolean;
   confianza: number | null;
   texto?: string;
+  local_leido?: string;
+  visita_leida?: string;
   avisos?: string[];
 };
 
@@ -29,6 +31,8 @@ export type SeleccionEnviada = {
   cuota: string | null;
   elegida: boolean;
   confianza_lectura: number | null;
+  local_leido: string | null;
+  visita_leida: string | null;
 };
 
 const CON_LINEA = ["total_goles", "handicap"];
@@ -55,6 +59,8 @@ const desde = (s: Seleccion | Leida, clave: number): Fila => ({
   elegida: s.elegida,
   confianza: s.confianza_lectura ?? null,
   texto: "texto" in s ? s.texto : undefined,
+  local_leido: "local_leido" in s ? s.local_leido : undefined,
+  visita_leida: "visita_leida" in s ? s.visita_leida : undefined,
   avisos: "avisos" in s ? s.avisos : undefined,
 });
 
@@ -100,6 +106,8 @@ export function FormularioSelecciones({ formato, iniciales, accion, ocupado, alE
         cuota: f.cuota.trim() || null,
         elegida: f.elegida,
         confianza_lectura: f.confianza,
+        local_leido: f.local_leido ?? null,
+        visita_leida: f.visita_leida ?? null,
       })),
     );
   }

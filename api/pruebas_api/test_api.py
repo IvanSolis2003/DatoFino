@@ -526,6 +526,33 @@ class Capturas(ApiConBase):
         cartilla = self.pedir("POST", "/slips", 201, bookmaker_id=casa, selecciones=[elegida])
         self.assertEqual(cartilla["selecciones"][0]["confianza_lectura"], 0.9)
 
+    def leer(self, casa, local, visita):
+        lectura = {"casa": None, "selecciones": [{
+            "local": local, "visita": visita, "mercado": "ganador", "pronostico": "local",
+            "linea": None, "cuota": "1,80", "formato": "decimal", "confianza": 0.9,
+        }]}
+        with patch.dict(os.environ, VISION_API_KEY="clave-ficticia"), patch.object(vision, "leer", return_value=lectura):
+            return self.pedir("POST", "/captures/read", 200, bookmaker_id=casa, imagenes=[self.imagen])["selecciones"][0]
+
+    def test_recuerda_como_llama_cada_casa_a_los_equipos(self):
+        casa, otra = self.casa("Casa Alfa")["id"], self.casa("Casa Beta")["id"]
+        primero, segundo = self.partido(1), self.partido(2)
+        leida = self.leer(casa, "Los Azules", "Los Rojos")
+        self.assertIsNone(leida["match_id"])
+        campos = ("mercado", "pronostico", "linea", "cuota", "local_leido", "visita_leida")
+
+        def guardar(partido, casa_id):
+            elegida = {**{campo: leida[campo] for campo in campos}, "match_id": partido}
+            self.pedir("POST", "/slips", 201, bookmaker_id=casa_id, selecciones=[elegida])
+
+        guardar(primero, None)
+        self.assertIsNone(self.leer(casa, "Los Azules", "Los Rojos")["match_id"])
+        guardar(primero, casa)
+        self.assertEqual(self.leer(casa, "LOS AZULES", "Los Rojos FC")["match_id"], primero)
+        self.assertIsNone(self.leer(otra, "Los Azules", "Los Rojos")["match_id"])
+        guardar(segundo, casa)
+        self.assertEqual(self.leer(casa, "Los Azules", "Los Rojos")["match_id"], segundo)
+
     def test_rechaza_lo_que_no_sirve(self):
         casa = self.casa()["id"]
         with patch.dict(os.environ, VISION_API_KEY=""):
