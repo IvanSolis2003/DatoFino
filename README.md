@@ -88,7 +88,7 @@ Quedan para cierre a mano las copas (la fuente no indica si el marcador incluye 
 
 ## Tareas automáticas
 
-En el servidor, `deploy/tareas.sh` las ejecuta por cron (ver [el despliegue](docs/despliegue.md)). En el equipo no corren solas.
+En el servidor, `deploy/tareas.sh` las ejecuta por cron (ver [el despliegue](docs/despliegue.md)). En el equipo no corren solas. El servidor además se actualiza solo cuando se mergea en `main`.
 
 | Tarea | Cuándo | Qué hace | Créditos |
 | --- | --- | --- | --- |

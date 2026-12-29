@@ -9,5 +9,5 @@ if [ -z "$(docker compose ps -q db)" ]; then
   exit 0
 fi
 
-docker compose exec -T db pg_dump -U datofino datofino | gzip > "respaldos/datofino-$(date +%F).sql.gz"
+docker compose exec -T db pg_dump -U datofino datofino | gzip > "respaldos/datofino-$(date +%F-%H%M).sql.gz"
 find respaldos -name '*.sql.gz' -mtime +7 -delete

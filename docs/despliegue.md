@@ -91,7 +91,15 @@ Las horas son UTC: 12:00 y 14:00 son las 09:00 y 11:00 de Chile en verano. Lo qu
 
 ## Actualizar
 
-Con las imágenes ya publicadas:
+El servidor puede actualizarse solo:
+
+```bash
+(crontab -l 2>/dev/null; echo "*/10 * * * * flock -n /tmp/datofino-actualizar.lock $HOME/DatoFino/deploy/autoactualizar.sh >> $HOME/DatoFino/deploy/actualizar.log 2>&1") | crontab -
+```
+
+Cada 10 minutos revisa `main`. Si hay un cambio y sus imágenes ya están publicadas, respalda la base y actualiza. Lo que hace queda en `deploy/actualizar.log`; si falla, reintenta en la vuelta siguiente. No actualiza si `.env` fija `VERSION`.
+
+A mano, con las imágenes ya publicadas:
 
 ```bash
 ~/DatoFino/deploy/actualizar.sh
