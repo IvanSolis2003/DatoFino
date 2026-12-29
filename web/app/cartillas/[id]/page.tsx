@@ -43,6 +43,9 @@ function Resultado({ analisis }: { analisis: Analisis }) {
             <h2>{encuentro(selecciones[0])}</h2>
             {selecciones[0].fecha && <p className="suave">{fecha(selecciones[0].fecha)}</p>}
             {selecciones[0].marcador && <p>Resultado: {selecciones[0].marcador}</p>}
+            {selecciones.some((s) => s.probabilidad !== null && !s.validada) && (
+              <Aviso tipo="alerta" texto="Modelo sin validar en esta competición: no te fíes de su conclusión" />
+            )}
             {selecciones.map((s) => (
               <article key={s.id}>
                 <strong>{describir(s)}</strong>

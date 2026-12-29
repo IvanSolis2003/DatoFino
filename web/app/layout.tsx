@@ -17,7 +17,10 @@ export default function Plantilla({ children }: { children: ReactNode }) {
   return (
     <html lang="es-CL">
       <body>
-        <main>{children}</main>
+        <main>
+          {children}
+          <p className="suave">Resultados para el modelo: Football data provided by the Football-Data.org API</p>
+        </main>
         <Navegacion />
       </body>
     </html>

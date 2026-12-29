@@ -99,14 +99,27 @@ def buscar_resultados(consultar=None):
     return {**datos, "apuestas_cerradas": cerradas}
 
 
-TAREAS = {"cierre": capturar_cierres, "cuotas": guardar_historial, "resultados": buscar_resultados}
+def calcular_pronosticos(consultar=None):
+    from ingesta import pronosticos
+
+    return pronosticos.actualizar(consultar)
+
+
+TAREAS = {
+    "cierre": capturar_cierres,
+    "cuotas": guardar_historial,
+    "resultados": buscar_resultados,
+    "pronosticos": calcular_pronosticos,
+}
+CLAVES = {"pronosticos": "FOOTBALL_DATA_KEY"}
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in TAREAS:
         sys.exit(f"Uso: python -m ingesta.automatico {'|'.join(TAREAS)}")
-    if not os.environ.get("ODDS_API_KEY"):
-        sys.exit("Falta ODDS_API_KEY en .env")
+    clave = CLAVES.get(sys.argv[1], "ODDS_API_KEY")
+    if not os.environ.get(clave):
+        sys.exit(f"Falta {clave} en .env")
     try:
         TAREAS[sys.argv[1]]()
     except cuotas.SinRespuesta as error:
