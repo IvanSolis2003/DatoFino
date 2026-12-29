@@ -445,6 +445,64 @@ class Cuotas(ApiConBase):
         self.assertEqual((ficha["referencia"], ficha["referencia_capturada_en"]), ([], None))
 
 
+class Comparador(ApiConBase):
+    def ofrecer(self, casa, partido, confirmar=True, **ofrecidas):
+        return self.cartilla(casa, [
+            {"match_id": partido, "mercado": "ganador", "pronostico": resultado, "cuota": cuota}
+            for resultado, cuota in ofrecidas.items()
+        ], confirmar)
+
+    def comparacion(self, partido):
+        return self.pedir("POST", f"/matches/{partido}/analyze", 200)["comparacion"]
+
+    def test_ordena_las_casas_y_calcula_su_margen(self):
+        partido = self.partido(1)
+        alfa = self.casa("Casa Alfa")["id"]
+        beta = self.casa("Casa Beta", autorizada_cl="no")["id"]
+        self.ofrecer(alfa, partido, visita=4.0, local=1.8, empate=3.0)
+        self.ofrecer(beta, partido, local=2.0, empate=3.2, visita=4.5)
+        comparacion = self.comparacion(partido)
+        self.assertEqual([o["resultado"] for o in comparacion["opciones"]], ["local", "empate", "visita"])
+        local = comparacion["opciones"][0]
+        self.assertEqual(
+            [(c["casa"], c["cuota"], c["autorizada_cl"]) for c in local["cuotas"]],
+            [("Casa Beta", 2.0, "no"), ("Casa Alfa", 1.8, "sin_confirmar")],
+        )
+        self.assertIsNone(local["cuota_justa"])
+        self.assertEqual([m["casa"] for m in comparacion["margenes"]], ["Casa Beta", "Casa Alfa"])
+        self.assertAlmostEqual(comparacion["margenes"][1]["margen"], 1 / 1.8 + 1 / 3 + 1 / 4 - 1)
+
+    def test_usa_la_ultima_cartilla_confirmada_de_cada_casa(self):
+        partido = self.partido(1)
+        alfa = self.casa("Casa Alfa")["id"]
+        self.ofrecer(alfa, partido, local=1.8)
+        self.ofrecer(alfa, partido, local=1.9)
+        self.ofrecer(alfa, partido, confirmar=False, local=5.0)
+        comparacion = self.comparacion(partido)
+        self.assertEqual([c["cuota"] for c in comparacion["opciones"][0]["cuotas"]], [1.9])
+        self.assertEqual(comparacion["margenes"], [])
+
+    def test_pone_al_lado_la_cuota_justa_del_mercado(self):
+        partido = self.partido(1)
+        with psycopg.connect(self.url) as db:
+            for fuente in ("a", "b", "c"):
+                for resultado in ("local", "empate", "visita"):
+                    db.execute(
+                        """INSERT INTO market_odds (match_id, fuente, mercado, resultado, cuota)
+                           VALUES (%s, %s, 'ganador', %s, 2.8)""",
+                        [partido, fuente, resultado],
+                    )
+        self.ofrecer(self.casa()["id"], partido, local=2.5)
+        self.assertAlmostEqual(self.comparacion(partido)["opciones"][0]["cuota_justa"], 3)
+
+    def test_cada_usuario_compara_solo_sus_cuotas(self):
+        partido = self.partido(1)
+        self.ofrecer(self.casa("Casa Alfa")["id"], partido, local=1.8)
+        self.aprobar_otro()
+        self.usar(self.pedir("POST", "/login", 200, email=OTRO, clave=CLAVE)["token"])
+        self.assertEqual(self.comparacion(partido), {"opciones": [], "margenes": []})
+
+
 class Capturas(ApiConBase):
     imagen = {"tipo": "image/png", "datos": "iVBORw0KGgo="}
 

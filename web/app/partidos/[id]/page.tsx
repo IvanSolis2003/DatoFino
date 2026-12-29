@@ -3,8 +3,9 @@
 import { useParams } from "next/navigation";
 
 import { Aviso } from "@/components/Aviso";
+import { Comparacion } from "@/components/Comparacion";
 import { cuota, describir, fecha, porcentaje } from "@/lib/formato";
-import type { Partido } from "@/lib/tipos";
+import type { Comparada, Partido } from "@/lib/tipos";
 import { useCarga } from "@/lib/useCarga";
 
 type Ficha = {
@@ -28,6 +29,7 @@ type Ficha = {
     casas: number;
   }[];
   referencia_capturada_en: string | null;
+  comparacion: Comparada;
 };
 
 export default function FichaPartido() {
@@ -36,7 +38,7 @@ export default function FichaPartido() {
 
   if (!datos) return <Aviso tipo={error ? "error" : "info"} texto={error ?? "Cargando…"} />;
 
-  const { partido, probabilidades, mensaje, referencia, referencia_capturada_en } = datos;
+  const { partido, probabilidades, mensaje, referencia, referencia_capturada_en, comparacion } = datos;
   return (
     <>
       <h1>
@@ -87,6 +89,7 @@ export default function FichaPartido() {
           </p>
         </section>
       )}
+      <Comparacion {...comparacion} />
       <p className="suave">La ficha de factores (forma, lesiones, clima) todavía no está disponible.</p>
     </>
   );
