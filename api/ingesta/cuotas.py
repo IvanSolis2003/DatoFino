@@ -70,14 +70,15 @@ def guardar(db, competicion, evento):
         )
 
 
-def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=None):
+def actualizar(etapa=ETAPA_POR_DEFECTO, consultar=None, claves=None):
     consultar = consultar or pedir_a_odds
     activas = {deporte["key"] for deporte in consultar("/sports")[0] if deporte["active"]}
     with conectar() as db:
         competiciones = db.execute(
             """SELECT id, pais, nombre, clave_cuotas FROM competitions
-               WHERE clave_cuotas IS NOT NULL AND etapa <= %s ORDER BY etapa, pais, nombre""",
-            [etapa],
+               WHERE clave_cuotas IS NOT NULL AND etapa <= %s AND (%s::text[] IS NULL OR clave_cuotas = ANY(%s))
+               ORDER BY etapa, pais, nombre""",
+            [etapa, claves, claves],
         ).fetchall()
     restantes, total = None, 0
     for competicion in competiciones:

@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import seguridad
 from app.main import app
-from ingesta import cuotas, resultados
+from ingesta import automatico, cuotas, resultados
 from lectura import vision
 from migrar import migrar
 
@@ -566,6 +566,13 @@ class Resultados(ApiConBase):
         [apuesta] = self.pedir("GET", "/bets", 200)
         self.assertEqual((apuesta["resultado"], apuesta["ganancia"]), ("perdida", -1000))
 
+    def test_la_tarea_diaria_cierra_sin_sesion(self):
+        self.jugado()
+        datos = automatico.buscar_resultados(self.fuente(local=2, visita=1))
+        self.assertEqual((datos["partidos"], datos["apuestas_cerradas"]), (1, 1))
+        [apuesta] = self.pedir("GET", "/bets", 200)
+        self.assertEqual(apuesta["resultado"], "ganada")
+
     def test_partido_sin_terminar_no_se_cierra(self):
         self.jugado()
         datos = self.buscar(local=1, visita=0, terminado=False)
@@ -575,6 +582,79 @@ class Resultados(ApiConBase):
         self.aprobar_otro()
         self.usar(self.cliente.post("/login", json={"email": OTRO, "clave": CLAVE}).json()["token"])
         self.buscar(403, local=1, visita=0)
+
+
+class Automatico(ApiConBase):
+    def fuente(self, restantes="400"):
+        self.pedidos = []
+        base = fuente_ficticia(self.evento)
+
+        def consultar(ruta, **parametros):
+            self.pedidos.append(ruta)
+            datos, _ = base(ruta, **parametros)
+            return datos, restantes
+
+        return consultar
+
+    def atrasar_capturas(self, intervalo):
+        with psycopg.connect(self.url) as db:
+            db.execute("UPDATE market_odds SET capturado_en = capturado_en - %s::interval", [intervalo])
+
+    def empezar(self):
+        with psycopg.connect(self.url) as db:
+            db.execute("UPDATE matches SET fecha = fecha - interval '10 minutes'")
+        self.atrasar_capturas("10 minutes")
+
+    def apostar(self):
+        self.evento = evento_ficticio(5 / 1440)
+        cuotas.actualizar(consultar=fuente_ficticia(self.evento))
+        self.atrasar_capturas("2 hours")
+        [partido] = self.pedir("GET", "/matches", 200)
+        seleccion = {
+            "match_id": partido["id"], "mercado": "total_goles", "pronostico": "mas", "linea": 2.5, "cuota": 2.5,
+        }
+        cartilla = self.cartilla(self.casa()["id"], [seleccion])
+        self.pedir("POST", "/bets", 201, slip_id=cartilla["id"], monto=1000)
+
+    def apuesta(self):
+        [apuesta] = self.pedir("GET", "/bets", 200)
+        return apuesta
+
+    def test_guarda_la_cuota_de_cierre_sin_margen(self):
+        self.apostar()
+        self.assertEqual(automatico.capturar_cierres(self.fuente()), 0)
+        self.assertIn("/sports/soccer_spain_la_liga/odds", self.pedidos)
+        automatico.capturar_cierres(self.fuente())
+        self.assertEqual(self.pedidos, [])
+        self.empezar()
+        self.assertEqual(automatico.capturar_cierres(self.fuente()), 1)
+        self.assertEqual(self.apuesta()["cuota_cierre"], 2.0)
+        self.assertAlmostEqual(self.apuesta()["clv"], 0.25)
+
+    def test_no_reemplaza_la_cuota_anotada_a_mano(self):
+        self.apostar()
+        automatico.capturar_cierres(self.fuente())
+        self.pedir("PATCH", f"/bets/{self.apuesta()['id']}", 200, cuota_cierre=2.2)
+        self.empezar()
+        self.assertEqual(automatico.capturar_cierres(self.fuente()), 0)
+        self.assertEqual(self.apuesta()["cuota_cierre"], 2.2)
+
+    def test_una_captura_antigua_no_sirve_de_cierre(self):
+        self.apostar()
+        self.empezar()
+        self.assertEqual(automatico.capturar_cierres(self.fuente()), 0)
+        self.assertIsNone(self.apuesta()["cuota_cierre"])
+
+    def test_sin_apuestas_no_gasta_creditos(self):
+        self.evento = evento_ficticio(5 / 1440)
+        automatico.capturar_cierres(self.fuente())
+        self.assertEqual(self.pedidos, [])
+
+    def test_el_historial_respeta_la_reserva(self):
+        self.evento = evento_ficticio()
+        self.assertIsNone(automatico.guardar_historial(self.fuente(restantes="40")))
+        self.assertEqual(self.pedidos, ["/sports"])
+        self.assertEqual(automatico.guardar_historial(self.fuente())["partidos"], 1)
 
 
 class Pronosticos(ApiConBase):
