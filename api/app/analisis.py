@@ -39,6 +39,23 @@ CONSULTA_SELECCIONES = """
     ORDER BY s.id
 """
 
+CONSULTA_CUOTAS_POR_CASA = """
+    SELECT casa, autorizada_cl, match_id, mercado, pronostico, linea, cuota, creado_en
+    FROM (
+        SELECT b.nombre AS casa, b.autorizada_cl, s.match_id, s.mercado, s.pronostico, s.linea, s.cuota,
+               c.creado_en,
+               dense_rank() OVER (PARTITION BY b.id, s.mercado, s.linea ORDER BY c.creado_en DESC, c.id DESC) AS orden
+        FROM selections s
+        JOIN slips c ON c.id = s.slip_id
+        JOIN bookmakers b ON b.id = c.bookmaker_id
+        WHERE s.match_id = %s AND c.user_id = %s AND c.estado = 'confirmada' AND s.cuota IS NOT NULL
+    ) ultimas
+    WHERE orden = 1
+    ORDER BY mercado, linea,
+             array_position(ARRAY['local', 'empate', 'visita', 'mas', 'menos', 'si', 'no'], pronostico),
+             pronostico, cuota DESC, casa
+"""
+
 
 @dataclass(frozen=True)
 class SeleccionCartilla(Seleccion):
@@ -57,6 +74,37 @@ def referencia_de(db, partido_id):
         {"id": partido_id},
     ).fetchall()
     return mercado.referencia(filas), filas[0]["capturado_en"] if filas else None
+
+
+def cuotas_por_casa(db, partido_id, usuario_id):
+    return db.execute(CONSULTA_CUOTAS_POR_CASA, [partido_id, usuario_id]).fetchall()
+
+
+def comparar(filas, referencia):
+    justas = {(o["mercado"], o["resultado"], o["linea"]): o["cuota_justa"] for o in referencia}
+    opciones, casas = {}, {}
+    for fila in filas:
+        por_casa = opciones.setdefault((fila["mercado"], fila["pronostico"], fila["linea"]), {})
+        if fila["casa"] not in por_casa:
+            por_casa[fila["casa"]] = fila
+            casas.setdefault(fila["casa"], []).append(fila)
+    margen_por_casa = [{"casa": casa, **m} for casa, suyas in casas.items() for m in margenes(suyas)]
+    return {
+        "opciones": [
+            {
+                "mercado": llave[0],
+                "resultado": llave[1],
+                "linea": llave[2],
+                "cuota_justa": justas.get(llave),
+                "cuotas": [
+                    {campo: f[campo] for campo in ("casa", "autorizada_cl", "cuota", "creado_en")}
+                    for f in por_casa.values()
+                ],
+            }
+            for llave, por_casa in opciones.items()
+        ],
+        "margenes": sorted(margen_por_casa, key=lambda m: (m["mercado"], m["linea"] or 0, m["margen"])),
+    }
 
 
 def segun_mercado(fila, referencias):

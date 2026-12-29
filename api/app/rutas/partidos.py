@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.analisis import SIN_DATOS, referencia_de
+from app.analisis import SIN_DATOS, comparar, cuotas_por_casa, referencia_de
 from app.db import DatoInvalido, buscar, conectar
+from app.seguridad import exigir_sesion
 
 rutas = APIRouter()
 
@@ -68,7 +69,7 @@ def crear(partido: Partido):
 
 
 @rutas.post("/matches/{partido_id}/analyze")
-def analizar(partido_id: int):
+def analizar(partido_id: int, usuario=Depends(exigir_sesion)):
     with conectar() as db:
         partido = buscar(db, CONSULTA_PARTIDOS + " WHERE m.id = %s", [partido_id], "Partido no encontrado")
         probabilidades = db.execute(
@@ -81,10 +82,12 @@ def analizar(partido_id: int):
             [partido_id],
         ).fetchall()
         referencia, capturada_en = referencia_de(db, partido_id)
+        ofrecidas = cuotas_por_casa(db, partido_id, usuario["id"])
     return {
         "partido": partido,
         "probabilidades": probabilidades,
         "mensaje": None if probabilidades else SIN_DATOS,
         "referencia": referencia,
         "referencia_capturada_en": capturada_en,
+        "comparacion": comparar(ofrecidas, referencia),
     }

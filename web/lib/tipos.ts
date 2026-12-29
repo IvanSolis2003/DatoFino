@@ -31,6 +31,17 @@ export type Partido = {
   validada: boolean;
 };
 
+export type Comparada = {
+  opciones: {
+    mercado: string;
+    resultado: string;
+    linea: number | null;
+    cuota_justa: number | null;
+    cuotas: { casa: string; autorizada_cl: Casa["autorizada_cl"]; cuota: number; creado_en: string }[];
+  }[];
+  margenes: { casa: string; mercado: string; linea: number | null; margen: number; dudoso: boolean }[];
+};
+
 export type Seleccion = {
   id: number;
   match_id: number | null;

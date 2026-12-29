@@ -138,6 +138,11 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+.comparacion h3 {
+  margin: 1rem 0 0;
+  font-size: 0.95rem;
+}
+
 .suave {
   color: var(--suave);
   font-size: 0.9rem;

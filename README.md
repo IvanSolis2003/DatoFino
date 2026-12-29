@@ -72,6 +72,8 @@ Por defecto trae las etapas 1 y 2 (Chile, España, el resto de las ligas grandes
 La ficha del partido muestra la **referencia del mercado**: el promedio de las casas sin su margen. No es un pronóstico del modelo. Los nombres de los equipos vienen de The Odds API, en inglés o en su idioma original.
 
 En una cartilla, cada selección de ganador o total de goles con partido asignado muestra además la probabilidad, la cuota justa y el valor según el mercado, y la combinada se calcula igual si todas tienen referencia. No cambia la conclusión del modelo ni el recomendador.
+
+La ficha también **compara tus casas**: junta las cuotas de ese partido en tus cartillas confirmadas (la última de cada casa), las ordena de mayor a menor junto a la cuota justa del mercado y calcula el margen de cada casa cuando están todos los resultados. No usa ni nombra las casas de The Odds API.
 - Las competiciones parten sin validar y no entran al recomendador.
 
 ## Análisis libre
