@@ -23,6 +23,7 @@ MAXIMO_PENDIENTES = 20
 SIN_CUPO_DE_REGISTRO = "Hay demasiadas solicitudes pendientes. Inténtalo más tarde"
 LARGO_MINIMO_SECRETO = 32
 LARGO_MINIMO_CLAVE = 8
+CLAVE_CORTA = f"La contraseña debe tener al menos {LARGO_MINIMO_CLAVE} caracteres"
 CORREO = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 CREDENCIALES_MALAS = "Correo o contraseña incorrectos"
 ESTADOS_SIN_ACCESO = {
@@ -117,6 +118,11 @@ class Ingreso(BaseModel):
     clave: str = Field(max_length=200)
 
 
+class CambioDeClave(BaseModel):
+    actual: str = Field(max_length=200)
+    nueva: str = Field(max_length=200)
+
+
 class Decision(BaseModel):
     estado: Literal["aprobado", "rechazado"]
 
@@ -145,7 +151,7 @@ def registrar(ingreso: Ingreso):
     if not CORREO.match(email):
         raise DatoInvalido("Escribe un correo válido")
     if len(ingreso.clave) < LARGO_MINIMO_CLAVE:
-        raise DatoInvalido(f"La contraseña debe tener al menos {LARGO_MINIMO_CLAVE} caracteres")
+        raise DatoInvalido(CLAVE_CORTA)
     with conectar() as db:
         if email == correo_admin():
             usuario = db.execute(
@@ -193,6 +199,24 @@ def iniciar_sesion(ingreso: Ingreso, x_cliente_ip: str | None = Header(None)):
 @rutas.get("/me")
 def yo(usuario=Depends(exigir_sesion)):
     return _publico(usuario)
+
+
+@rutas.patch("/me/password")
+def cambiar_clave(cambio: CambioDeClave, usuario=Depends(exigir_sesion)):
+    if len(cambio.nueva) < LARGO_MINIMO_CLAVE:
+        raise DatoInvalido(CLAVE_CORTA)
+    llave = ("cambio", usuario["id"])
+    reservar_intento(llave)
+    if not coincide(cambio.actual, usuario["clave_hash"]):
+        time.sleep(ESPERA_CLAVE_INCORRECTA)
+        raise DatoInvalido("La contraseña actual no es correcta")
+    with cerrojo:
+        intentos.pop(llave, None)
+    with conectar() as db:
+        actualizado = db.execute(
+            "UPDATE users SET clave_hash = %s WHERE id = %s RETURNING *", [cifrar(cambio.nueva), usuario["id"]]
+        ).fetchone()
+    return {"token": crear_token(actualizado)}
 
 
 @rutas.get("/users", dependencies=[Depends(exigir_admin)])
