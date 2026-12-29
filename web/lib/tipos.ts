@@ -65,6 +65,8 @@ export type Leida = {
   elegida: boolean;
   confianza_lectura: number | null;
   texto: string;
+  local_leido: string;
+  visita_leida: string;
   avisos: string[];
 };
 

@@ -85,7 +85,10 @@ export default function NuevaCartilla() {
               />
             ),
           )}
-          <p className="suave">Corrige lo necesario y marca las que van en tu combinada.</p>
+          <p className="suave">
+            Corrige lo necesario y marca las que van en tu combinada.
+            {casa && " Los nombres de los equipos quedan recordados para esta casa."}
+          </p>
         </>
       )}
       <Aviso texto={error} />
